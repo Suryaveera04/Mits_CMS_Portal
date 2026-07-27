@@ -18,7 +18,7 @@ try {
                p.published_date, p.office, p.abstract, p.external_link, p.department
         FROM patents p
         WHERE p.department_id = ?
-          AND p.status = 'Published'
+          AND (p.status IN ('Published','Approved') OR p.status IS NULL OR p.status = '')
         ORDER BY p.filing_date DESC
     ");
     $stmt->execute([$deptId]);

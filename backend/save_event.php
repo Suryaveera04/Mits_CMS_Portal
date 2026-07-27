@@ -4,7 +4,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit(0); }
 
 $data = json_decode(file_get_contents('php://input'), true);
 
-$required = ['title', 'fromDate', 'venue', 'submittedBy'];
+$required = ['title', 'fromDate', 'venue'];
 foreach ($required as $f) {
     if (empty($data[$f])) {
         echo json_encode(['success' => false, 'message' => "Missing required field: $f"]);

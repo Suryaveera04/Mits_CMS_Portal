@@ -18,19 +18,31 @@ try {
                e.from_date, e.to_date, e.description, e.department
         FROM events e
         WHERE e.department_id = ?
-          AND e.status = 'Approved'
+          AND (
+            e.status = 'Approved'
+            OR (
+              e.status = 'Pending'
+              AND EXISTS (
+                SELECT 1 FROM submissions s
+                WHERE s.title = e.title
+                  AND s.submitted_by = e.submitted_by
+                  AND s.type = 'Event'
+                  AND s.status = 'Approved'
+              )
+            )
+          )
         ORDER BY e.from_date DESC
     ");
     $stmt->execute([$deptId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($rows as &$ev) {
-        // Poster image
+        // Poster — return URL path (fetched via proxy in dev, directly in prod)
         $s = $pdo->prepare("SELECT id FROM event_images WHERE event_id = ? AND image_type = 'poster' LIMIT 1");
         $s->execute([$ev['id']]);
-        $img = $s->fetchColumn();
-        $ev['poster'] = $img
-            ? BASE_URL . "/get_content_image.php?table=event_images&id={$img}"
+        $imgId = $s->fetchColumn();
+        $ev['poster'] = $imgId
+            ? BASE_URL . "/get_content_image.php?table=event_images&id={$imgId}"
             : null;
 
         // Provide 'date' field for frontend compatibility

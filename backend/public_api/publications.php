@@ -18,7 +18,19 @@ try {
                p.citation_count, p.abstract, p.external_link, p.department
         FROM publications p
         WHERE p.department_id = ?
-          AND p.status = 'Published'
+          AND (
+            p.status IN ('Published','Approved')
+            OR (
+              p.status = 'Pending'
+              AND EXISTS (
+                SELECT 1 FROM submissions s
+                WHERE s.title = p.title
+                  AND s.submitted_by = p.submitted_by
+                  AND s.type = 'Publication'
+                  AND s.status = 'Approved'
+              )
+            )
+          )
         ORDER BY p.year DESC, p.created_at DESC
     ");
     $stmt->execute([$deptId]);

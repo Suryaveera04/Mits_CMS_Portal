@@ -1,16 +1,17 @@
 // src/pages/Admin/NewsReportForm.jsx
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../context/useAuth';
+import { useData } from '../../context/DataContext';
 import { Button, FormField, Input, useToast } from '../../components/common/UI';
 import ImageUploader from '../../components/common/ImageUploader';
 import RichTextEditor from '../../components/common/RichTextEditor';
 import {
   Plus, X, ChevronDown, ChevronUp, FileText, Image, Tags, Eye,
-  Save, Send, CheckCircle, Globe, Building2, Star
+  Save, Send, CheckCircle, AlertCircle, Globe, Building2, Star
 } from 'lucide-react';
 import styles from './NewsReportForm.module.css';
 
-import { DEPARTMENTS } from '../../constants/departments';
+import { DEPARTMENTS as FALLBACK_DEPTS } from '../../constants/departments';
 
 const NEWS_CATEGORIES = ['Announcement', 'Achievement', 'Event Highlight', 'General News'];
 
@@ -41,6 +42,8 @@ function Section({ title, icon: Icon, color, children, expanded, onToggle, secti
 
 export default function NewsReportForm({ initial, onSave, onClose, saving, onPreviewChange }) {
   const { user } = useAuth();
+  const { departments: dbDepts } = useData();
+  const DEPARTMENTS = dbDepts?.length ? dbDepts : FALLBACK_DEPTS;
   
   const [expandedSections, setExpandedSections] = useState({
     basic: true, content: false, media: false, tagging: false, status: false
@@ -63,7 +66,10 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
     ...initial
   });
 
-  const setField = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  const setField = (key, value) => {
+    setErrors([]);
+    setForm(prev => ({ ...prev, [key]: value }));
+  };
   const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
@@ -82,7 +88,40 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
     (Object.values(isAllSectionsComplete).filter(Boolean).length / 5) * 100
   );
 
-  const canSubmit = form.title && form.date && form.coverImage;
+  const [errors, setErrors] = useState([]);
+
+  const validate = (forSubmit = false) => {
+    const errs = [];
+    if (!form.title)      errs.push({ section: 'basic', msg: 'News Title is required' });
+    if (!form.date)       errs.push({ section: 'basic', msg: 'Date is required' });
+    if (forSubmit) {
+      if (!form.summary)    errs.push({ section: 'content', msg: 'Short Summary is required before publishing' });
+      if (!form.coverImage) errs.push({ section: 'media',   msg: 'Cover Image is required before publishing' });
+    }
+    return errs;
+  };
+
+  const handleSaveDraft = () => {
+    const errs = validate(false);
+    if (errs.length) {
+      setErrors(errs);
+      setExpandedSections(prev => ({ ...prev, [errs[0].section]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) });
+  };
+
+  const handleSubmit = () => {
+    const errs = validate(true);
+    if (errs.length) {
+      setErrors(errs);
+      setExpandedSections(prev => ({ ...prev, [errs[0].section]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Published', submittedBy: (user?._id || user?.id) });
+  };
 
   return (
     <div className={styles.formRoot}>
@@ -200,12 +239,24 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
         </div>
       </Section>
 
+      {errors.length > 0 && (
+        <div className={styles.errorPanel}>
+          <div className={styles.errorPanelHeader}>
+            <AlertCircle size={16} />
+            <strong>Please fix the following before saving:</strong>
+          </div>
+          <ul className={styles.errorList}>
+            {errors.map((e, i) => <li key={i}>{e.msg}</li>)}
+          </ul>
+        </div>
+      )}
+
       <div className={styles.formButtons}>
         <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="secondary" icon={Save} loading={saving === 'draft'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) })}>
+        <Button variant="secondary" icon={Save} loading={saving === 'draft'} onClick={handleSaveDraft}>
           Save Draft
         </Button>
-        <Button icon={Send} loading={saving === 'publish'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Published', submittedBy: (user?._id || user?.id) })}>
+        <Button icon={Send} loading={saving === 'publish'} onClick={handleSubmit}>
           Publish
         </Button>
       </div>

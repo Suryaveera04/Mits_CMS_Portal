@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Button, FormField, Input, Textarea, Select, useToast } from '../../components/common/UI';
 import { useAuth } from '../../context/useAuth';
 import { useData } from '../../context/DataContext';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import styles from './EventReportForm.module.css';
 import modernStyles from './ModernForm.module.css';
 import { useLocalDraft } from '../../hooks/useLocalDraft';
@@ -67,7 +67,8 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
     galleryImages: initial.galleryImages || [],
   });
 
-  const setField = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
+  const [errors, setErrors] = useState([]);
+  const setField = (k, v) => { setErrors([]); setForm(prev => ({ ...prev, [k]: v })); };
   const toggleSection = (k) => setExpandedSections(prev => ({ ...prev, [k]: !prev[k] }));
 
   const { clearDraft, lastSavedAt } = useLocalDraft({
@@ -86,14 +87,27 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
   const isPlacement = subTab === 'Placement' || subTab === 'Internship';
   const isTraining = subTab === 'Training';
 
-  const canSubmit = useMemo(() => {
-    if (isPlacement) return form.studentName && form.rollNumber && form.companyName && form.package && form.role;
-    if (isTraining) return form.programTitle && form.trainingType && form.conductedBy && form.startDate;
-    return false;
-  }, [form, isPlacement, isTraining]);
+  function validate() {
+    const errs = [];
+    if (isPlacement) {
+      if (!form.studentName) errs.push('Student Name is required');
+      if (!form.rollNumber)  errs.push('Roll Number is required');
+      if (!form.companyName) errs.push('Company Name is required');
+      if (!form.package)     errs.push('Package is required');
+      if (!form.role)        errs.push('Role is required');
+    }
+    if (isTraining) {
+      if (!form.programTitle)  errs.push('Program Title is required');
+      if (!form.trainingType)  errs.push('Training Type is required');
+      if (!form.conductedBy)   errs.push('Conducted By is required');
+      if (!form.startDate)     errs.push('Start Date is required');
+    }
+    return errs;
+  }
 
   const handleSubmit = async (publish = false) => {
-    if (!canSubmit) return toast('Please fill required fields', 'warning');
+    const errs = validate();
+    if (errs.length) { setErrors(errs); return; }
     const payload = { ...form, subtype: subTab, status: publish ? 'Published' : 'Draft', department: user?.department, submittedBy: (user?._id || user?.id) };
     if (onSave) onSave(payload);
     clearDraft();
@@ -219,6 +233,12 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
         </>
       )}
 
+      {errors.length > 0 && (
+        <div className={modernStyles.errorPanel}>
+          <div className={modernStyles.errorPanelHeader}><AlertCircle size={15} /> Please fix the following errors</div>
+          <ul className={modernStyles.errorList}>{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      )}
       <div className={modernStyles.actions}>
         <Button variant="secondary" onClick={() => onClose && onClose()}>Cancel</Button>
         <Button onClick={() => handleSubmit(false)} loading={saving === 'draft'}>Save Draft</Button>

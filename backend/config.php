@@ -15,7 +15,8 @@ $allowedOrigins = [
     'https://mits-cms-portal.netlify.app',
     'https://mits-cms.freedev.app',
     'http://localhost:5173',
-    'http://127.0.0.1:5173'
+    'http://127.0.0.1:5173',
+    'http://localhost'
 ];
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -49,13 +50,25 @@ if (!defined('SKIP_JSON_HEADER')) {
 /*
 |--------------------------------------------------------------------------
 | Database Configuration
+| Auto-switches between local Apache and production (InfinityFree)
 |--------------------------------------------------------------------------
 */
 
-$host     = 'sql205.infinityfree.com';
-$dbname   = 'if0_42135264_mits_cms';
-$username = 'if0_42135264';
-$password = 'Suryamsv04';
+$isLocal = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1', 'localhost:5173']);
+
+if ($isLocal) {
+    // ── Local Apache + MySQL ──────────────────────────────────────────────
+    $host     = 'localhost';
+    $dbname   = 'mits_cms';          // your local DB name
+    $username = 'root';              // your local MySQL username
+    $password = '';                  // your local MySQL password (blank for XAMPP/WAMP default)
+} else {
+    // ── Production (InfinityFree) ─────────────────────────────────────────
+    $host     = 'sql205.infinityfree.com';
+    $dbname   = 'if0_42135264_mits_cms';
+    $username = 'if0_42135264';
+    $password = 'Suryamsv04';
+}
 
 /*
 |--------------------------------------------------------------------------

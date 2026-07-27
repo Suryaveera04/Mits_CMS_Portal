@@ -1,17 +1,18 @@
 // src/pages/Admin/MoUReportForm.jsx
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../context/useAuth';
+import { useData } from '../../context/DataContext';
 import { Button, FormField, Input, useToast } from '../../components/common/UI';
 import ImageUploader from '../../components/common/ImageUploader';
 import RichTextEditor from '../../components/common/RichTextEditor';
 import {
   Plus, X, ChevronDown, ChevronUp, FileText, Users, Calendar, Briefcase,
-  Target, Save, Send, CheckCircle, Building2, Globe, Mail, Phone,
+  Target, Save, Send, CheckCircle, AlertCircle, Building2, Globe, Mail, Phone,
   User, Link2, FolderOpen, TrendingUp, Clock
 } from 'lucide-react';
 import styles from './MoUReportForm.module.css';
 
-import { DEPARTMENTS } from '../../constants/departments';
+import { DEPARTMENTS as FALLBACK_DEPTS } from '../../constants/departments';
 
 const ORG_TYPES = ['Industry', 'University', 'Research Lab', 'NGO', 'Government', 'Institute', 'Corporate'];
 
@@ -128,6 +129,8 @@ function CheckboxGroup({ options, selected, onChange, label }) {
 
 export default function MoUReportForm({ initial, onSave, onClose, saving, onPreviewChange }) {
   const { user } = useAuth();
+  const { departments: dbDepts } = useData();
+  const DEPARTMENTS = dbDepts?.length ? dbDepts : FALLBACK_DEPTS;
   
   const [expandedSections, setExpandedSections] = useState({
     basic: true, agreement: false, purpose: false, collaboration: false, 
@@ -169,7 +172,11 @@ export default function MoUReportForm({ initial, onSave, onClose, saving, onPrev
     ...initial
   });
 
-  const setField = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  const setField = (key, value) => {
+    setErrors([]);
+    setForm(prev => ({ ...prev, [key]: value }));
+  };
+
   const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
@@ -218,7 +225,52 @@ export default function MoUReportForm({ initial, onSave, onClose, saving, onPrev
     ...prev, externalCoordinators: prev.externalCoordinators.filter((_, i) => i !== idx)
   }));
 
-  const canSubmit = form.title && form.department && form.partnerOrg && form.startDate && form.endDate && form.signedDocument;
+  const [errors, setErrors] = useState([]);
+
+  const validate = (forSubmit = false) => {
+    const errs = [];
+    if (!form.title)      errs.push({ section: 'basic',     msg: 'MoU Title is required' });
+    if (!form.department) errs.push({ section: 'basic',     msg: 'Department is required' });
+    if (!form.partnerOrg) errs.push({ section: 'basic',     msg: 'Partner Organization is required' });
+    if (!form.orgType)    errs.push({ section: 'basic',     msg: 'Organization Type is required' });
+    if (!form.startDate)  errs.push({ section: 'agreement', msg: 'Start Date is required' });
+    if (!form.endDate)    errs.push({ section: 'agreement', msg: 'End Date is required' });
+    if (form.startDate && form.endDate && form.endDate < form.startDate)
+      errs.push({ section: 'agreement', msg: 'End Date must be after Start Date' });
+    if (forSubmit) {
+      form.internalCoordinators.forEach((c, i) => {
+        if (!c.name)  errs.push({ section: 'coordinator', msg: `Internal Coordinator #${i+1}: Name is required` });
+        if (!c.email) errs.push({ section: 'coordinator', msg: `Internal Coordinator #${i+1}: Email is required` });
+      });
+      form.externalCoordinators.forEach((c, i) => {
+        if (!c.name)  errs.push({ section: 'coordinator', msg: `External Coordinator #${i+1}: Name is required` });
+        if (!c.email) errs.push({ section: 'coordinator', msg: `External Coordinator #${i+1}: Email is required` });
+      });
+    }
+    return errs;
+  };
+
+  const handleSaveDraft = () => {
+    const errs = validate(false);
+    if (errs.length) {
+      setErrors(errs);
+      setExpandedSections(prev => ({ ...prev, [errs[0].section]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Draft', approvalStatus: 'Draft', submittedBy: (user?._id || user?.id) });
+  };
+
+  const handleSubmit = () => {
+    const errs = validate(true);
+    if (errs.length) {
+      setErrors(errs);
+      setExpandedSections(prev => ({ ...prev, [errs[0].section]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Approved', approvalStatus: 'Approved', submittedBy: (user?._id || user?.id) });
+  };
 
   return (
     <div className={styles.formRoot}>
@@ -384,12 +436,24 @@ export default function MoUReportForm({ initial, onSave, onClose, saving, onPrev
         </div>
       </Section>
 
+      {errors.length > 0 && (
+        <div className={styles.errorPanel}>
+          <div className={styles.errorPanelHeader}>
+            <AlertCircle size={16} />
+            <strong>Please fix the following before saving:</strong>
+          </div>
+          <ul className={styles.errorList}>
+            {errors.map((e, i) => <li key={i}>{e.msg}</li>)}
+          </ul>
+        </div>
+      )}
+
       <div className={styles.formButtons}>
         <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="secondary" icon={Save} loading={saving === 'draft'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Draft', approvalStatus: 'Draft', submittedBy: (user?._id || user?.id) })}>
+        <Button variant="secondary" icon={Save} loading={saving === 'draft'} onClick={handleSaveDraft}>
           Save Draft
         </Button>
-        <Button icon={Send} loading={saving === 'publish'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Approved', approvalStatus: 'Approved', submittedBy: (user?._id || user?.id) })}>
+        <Button icon={Send} loading={saving === 'publish'} onClick={handleSubmit}>
           Submit
         </Button>
       </div>

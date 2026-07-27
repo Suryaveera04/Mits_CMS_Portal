@@ -17,9 +17,9 @@ function base64UrlDecode($data) {
 }
 
 function generateJWT($payload) {
-    // Add default expiration (24 hours) if not set
+    // 30-minute expiration
     if (!isset($payload['exp'])) {
-        $payload['exp'] = time() + (24 * 60 * 60);
+        $payload['exp'] = time() + (30 * 60);
     }
     
     $header = json_encode(['alg' => 'HS256', 'typ' => 'JWT']);

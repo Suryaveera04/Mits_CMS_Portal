@@ -10,9 +10,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/backend': {
-        target: 'https://mits-cms.freedev.app',
+        target: 'http://localhost',
         changeOrigin: true,
-        secure: true,
+        secure: false,
       },
     },
   },

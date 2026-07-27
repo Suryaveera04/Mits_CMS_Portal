@@ -161,13 +161,20 @@ function enforceDepartmentOwnershipOnSave($pdo, &$department, &$department_id, &
             exit;
         }
 
-        $stmt = $pdo->prepare("SELECT id FROM departments WHERE code = ? LIMIT 1");
-        $stmt->execute([$department]);
+        $stmt = $pdo->prepare("SELECT id FROM departments WHERE code = ? OR name = ? LIMIT 1");
+        $stmt->execute([$department, $department]);
         $result = $stmt->fetchColumn();
 
         if (!$result) {
+            // Last resort: try partial match on name
+            $stmt = $pdo->prepare("SELECT id FROM departments WHERE name LIKE ? LIMIT 1");
+            $stmt->execute(['%' . $department . '%']);
+            $result = $stmt->fetchColumn();
+        }
+
+        if (!$result) {
             header('HTTP/1.0 400 Bad Request');
-            echo json_encode(['success' => false, 'message' => 'Invalid department code specified']);
+            echo json_encode(['success' => false, 'message' => "Invalid department: '$department'. Use a valid department code."]);
             exit;
         }
 

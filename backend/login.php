@@ -8,11 +8,11 @@ $rawBody = file_get_contents('php://input');
 $data = json_decode($rawBody, true);
 if (!is_array($data)) $data = $_POST;
 
-$username = trim($data['username'] ?? '');
+$email    = trim($data['email'] ?? '');
 $password = $data['password'] ?? '';
 $role     = strtolower($data['role'] ?? '');
 
-if (empty($username) || empty($password) || empty($role)) {
+if (empty($email) || empty($password) || empty($role)) {
     echo json_encode(['success' => false, 'message' => 'All fields required']);
     exit;
 }
@@ -26,9 +26,22 @@ switch ($role) {
         exit;
 }
 
-$stmt = $pdo->prepare("SELECT * FROM $table WHERE username = ?");
-$stmt->execute([$username]);
-$user = $stmt->fetch(PDO::FETCH_ASSOC);
+// Try email first, then fall back to username (handles accounts with no email set)
+$cols     = $pdo->query("SHOW COLUMNS FROM $table")->fetchAll(PDO::FETCH_COLUMN);
+$hasEmail = in_array('email', $cols);
+
+$user = null;
+if ($hasEmail) {
+    $stmt = $pdo->prepare("SELECT * FROM $table WHERE email = ?");
+    $stmt->execute([$email]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+}
+// Fallback: treat input as username if no match by email
+if (!$user) {
+    $stmt = $pdo->prepare("SELECT * FROM $table WHERE username = ?");
+    $stmt->execute([$email]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+}
 
 if (!$user || ($user['password'] !== $password && !password_verify($password, $user['password']))) {
     echo json_encode(['success' => false, 'message' => 'Invalid credentials']);

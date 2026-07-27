@@ -17,7 +17,7 @@ try {
                a.date, a.short_description, a.external_link, a.department
         FROM achievements a
         WHERE a.department_id = ?
-          AND a.status = 'Published'
+          AND (a.status IN ('Published','Approved') OR a.status IS NULL OR a.status = '')
         ORDER BY a.date DESC
     ");
     $stmt->execute([$deptId]);

@@ -454,6 +454,37 @@ export const projectsAPI = {
   }
 };
 
+export const departmentsAPI = {
+  getAll: async () => {
+    try {
+      const response = await fetch(`${API_URL}/get_departments.php`);
+      const data = await response.json();
+      if (!data.success) throw new Error(data.message);
+      return data.departments;
+    } catch { return []; }
+  },
+  create: async (data) => {
+    const response = await fetch(`${API_URL}/save_department.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message);
+    return result.department;
+  },
+  remove: async (id) => {
+    const response = await fetch(`${API_URL}/delete_department.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id })
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message);
+    return result;
+  },
+};
+
 export const subjectsAPI = {
   getAll: async () => {
     try {

@@ -552,6 +552,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  background: #f8fafc;
 }
 .viewImgWrap {
   width: 100%; height: 280px;
@@ -561,16 +562,22 @@
 }
 .viewImg { width: 100%; height: 100%; object-fit: cover; }
 .viewTitle {
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   font-weight: 900;
   color: var(--gray-900);
   margin: 0;
-  line-height: 1.25;
+  line-height: 1.3;
   letter-spacing: -0.02em;
+  word-break: break-word;
 }
 .viewMeta {
-  display: flex; flex-wrap: wrap; gap: 14px;
-  font-size: 0.84rem; color: var(--gray-500);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--gray-500);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--gray-100);
 }
 .viewMeta span { display: flex; align-items: center; gap: 6px; }
 .viewTags { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -739,7 +746,8 @@
   border: 1px solid var(--gray-200);
   border-radius: 10px;
   overflow: hidden;
-  margin-bottom: 2px;
+  margin-bottom: 0;
+  background: #fff;
 }
 .infoSectionTitle {
   font-size: 0.7rem;

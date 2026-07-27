@@ -56,6 +56,7 @@ try {
         $mou['internshipsProvided'] = $mou['internships_provided'];
         $mou['jointEvents']       = $mou['joint_events'];
         $mou['approvalStatus']    = $mou['approval_status'];
+        $mou['status']             = $mou['approval_status']; // alias for frontend status checks
         $mou['submittedByName']   = $mou['submitted_by_name'];
     }
 

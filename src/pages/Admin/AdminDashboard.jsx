@@ -7,7 +7,7 @@ import {
   Users, FileText, CheckCircle, XCircle, Clock, TrendingUp,
   Shield, Building2, UserPlus, Settings, Activity, BarChart3,
   ChevronRight, AlertTriangle, Eye, Pencil, Trash2, X, Save,
-  GraduationCap, BookOpen, Award,
+  GraduationCap, BookOpen, Award, Plus,
 } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
 import styles from './AdminDashboard.module.css';
@@ -46,6 +46,63 @@ function SectionHead({ icon: Icon, title, sub, action }) {
         </div>
       </div>
       {action}
+    </div>
+  );
+}
+
+/* ── Department Modal ── */
+function DepartmentModal({ onSave, onClose, saving }) {
+  const [form, setForm] = useState({ code: '', name: '', hod_name: '', hod_username: '', hod_password: '', hod_email: '' });
+  const [err, setErr] = useState('');
+  const set = (k, v) => { setErr(''); setForm(p => ({ ...p, [k]: v })); };
+
+  const handleSave = () => {
+    if (!form.code.trim())         return setErr('Department code is required');
+    if (!form.name.trim())         return setErr('Department name is required');
+    if (!form.hod_username.trim()) return setErr('HOD username is required');
+    if (!form.hod_password.trim()) return setErr('HOD password is required');
+    onSave({ ...form, code: form.code.toUpperCase().trim() });
+  };
+
+  return (
+    <div className={styles.modalBackdrop} onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal}>
+        <div className={styles.modalHeader}>
+          <h3>Add New Department</h3>
+          <button className={styles.modalClose} onClick={onClose}><X size={16} /></button>
+        </div>
+        <div className={styles.modalBody}>
+          {err && <div style={{ color: '#DC2626', fontSize: 13, marginBottom: 12, padding: '8px 12px', background: '#FEF2F2', borderRadius: 6 }}>{err}</div>}
+          <div style={{ marginBottom: 12, fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 1 }}>Department Info</div>
+          {[
+            { label: 'Department Code *', key: 'code',  placeholder: 'e.g. CSE, ECE, MECH' },
+            { label: 'Department Name *', key: 'name',  placeholder: 'e.g. Computer Science & Engineering' },
+          ].map(f => (
+            <div key={f.key} className={styles.formRow}>
+              <label className={styles.formLabel}>{f.label}</label>
+              <input className={styles.formInput} value={form[f.key]} onChange={e => set(f.key, e.target.value)} placeholder={f.placeholder} />
+            </div>
+          ))}
+          <div style={{ margin: '16px 0 12px', fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 1 }}>HOD Login Credentials</div>
+          {[
+            { label: 'HOD Full Name',   key: 'hod_name',     placeholder: 'Dr. Full Name' },
+            { label: 'HOD Email',       key: 'hod_email',    placeholder: 'hod@mits.edu.in' },
+            { label: 'HOD Username *',  key: 'hod_username', placeholder: 'hod_cse' },
+            { label: 'HOD Password *',  key: 'hod_password', placeholder: 'Min 8 characters', type: 'password' },
+          ].map(f => (
+            <div key={f.key} className={styles.formRow}>
+              <label className={styles.formLabel}>{f.label}</label>
+              <input className={styles.formInput} type={f.type || 'text'} value={form[f.key]} onChange={e => set(f.key, e.target.value)} placeholder={f.placeholder} />
+            </div>
+          ))}
+        </div>
+        <div className={styles.modalFooter}>
+          <button className={styles.btnSecondary} onClick={onClose}>Cancel</button>
+          <button className={styles.btnPrimary} onClick={handleSave} disabled={saving}>
+            <Save size={14} /> {saving ? 'Creating…' : 'Create Department'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -145,7 +202,7 @@ function OverrideModal({ submission, onApprove, onReject, onClose }) {
 /* ── Main ── */
 export default function AdminDashboard() {
   const { user } = useAuth();
-  const { submissions, faculty, addFaculty, updateFaculty, removeFaculty, updateSubmissionStatus, events, trending } = useData();
+  const { submissions, faculty, addFaculty, updateFaculty, removeFaculty, updateSubmissionStatus, events, trending, departments, addDepartment, removeDepartment } = useData();
 
   const [userSearch,    setUserSearch]    = useState('');
   const [deptFilter,    setDeptFilter]    = useState('');
@@ -153,6 +210,9 @@ export default function AdminDashboard() {
   const [editUser,      setEditUser]      = useState(null);  // null | 'new' | user obj
   const [deleteUser,    setDeleteUser]    = useState(null);
   const [overrideSub,   setOverrideSub]   = useState(null);
+  const [deptModal,     setDeptModal]     = useState(false);
+  const [deptSaving,    setDeptSaving]    = useState(false);
+  const [deleteDept,    setDeleteDept]    = useState(null);
   const [activeSection, setActiveSection] = useState('overview'); // overview | users | submissions | activity
 
   /* ── analytics ── */
@@ -163,7 +223,8 @@ export default function AdminDashboard() {
   const rejected         = submissions.filter(s => s.status === 'Rejected').length;
   const approvalRate     = totalSubmissions > 0 ? Math.round((approved / totalSubmissions) * 100) : 0;
 
-  const departments = useMemo(() => [...new Set(faculty.map(f => f.department).filter(Boolean))], [faculty]);
+  // facultyDepts: unique dept strings from faculty rows (for user filter dropdown)
+  const facultyDepts = useMemo(() => [...new Set(faculty.map(f => f.department).filter(Boolean))], [faculty]);
 
   /* ── filtered users ── */
   const filteredUsers = useMemo(() => faculty.filter(f =>
@@ -179,14 +240,32 @@ export default function AdminDashboard() {
       .slice(0, 10)
   , [submissions]);
 
-  /* ── dept stats ── */
+  /* ── dept stats (use DB departments list) ── */
   const deptStats = useMemo(() => departments.map(dept => ({
-    dept,
-    faculty:     faculty.filter(f => f.department === dept).length,
-    submissions: submissions.filter(s => s.department === dept).length,
-    pending:     submissions.filter(s => s.department === dept && s.status === 'Pending').length,
-    approved:    submissions.filter(s => s.department === dept && s.status === 'Approved').length,
+    dept: dept.name,
+    faculty:     faculty.filter(f => f.department === dept.code || f.department === dept.name).length,
+    submissions: submissions.filter(s => s.department === dept.code || s.department === dept.name).length,
+    pending:     submissions.filter(s => (s.department === dept.code || s.department === dept.name) && s.status === 'Pending').length,
+    approved:    submissions.filter(s => (s.department === dept.code || s.department === dept.name) && s.status === 'Approved').length,
   })), [departments, faculty, submissions]);
+
+  /* ── dept actions ── */
+  const handleAddDepartment = async (data) => {
+    setDeptSaving(true);
+    try {
+      await addDepartment(data);
+      setDeptModal(false);
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      setDeptSaving(false);
+    }
+  };
+
+  const handleDeleteDept = async (id) => {
+    await removeDepartment(id);
+    setDeleteDept(null);
+  };
 
   /* ── user actions ── */
   const handleSaveUser = async (data) => {
@@ -207,10 +286,11 @@ export default function AdminDashboard() {
   const handleOverrideReject  = (id, comment) => updateSubmissionStatus(id, 'Rejected', comment, user?.name);
 
   const SECTIONS = [
-    { key: 'overview',    label: 'Overview',       icon: BarChart3 },
-    { key: 'users',       label: 'User Management', icon: Users },
-    { key: 'submissions', label: 'All Submissions', icon: FileText },
-    { key: 'activity',    label: 'Activity Log',    icon: Activity },
+    { key: 'overview',     label: 'Overview',          icon: BarChart3  },
+    { key: 'departments',  label: 'Departments',        icon: Building2  },
+    { key: 'users',        label: 'User Management',    icon: Users      },
+    { key: 'submissions',  label: 'All Submissions',    icon: FileText   },
+    { key: 'activity',     label: 'Activity Log',       icon: Activity   },
   ];
 
   return (
@@ -244,6 +324,58 @@ export default function AdminDashboard() {
           );
         })}
       </div>
+
+      {/* ══════════════════════════════════════
+          DEPARTMENTS
+      ══════════════════════════════════════ */}
+      {activeSection === 'departments' && (
+        <div className={styles.section}>
+          <div className={styles.card}>
+            <SectionHead icon={Building2} title="Department Management"
+              sub={`${departments.length} departments registered`}
+              action={
+                <button className={styles.btnPrimary} onClick={() => setDeptModal(true)}>
+                  <Plus size={14} /> Add Department
+                </button>
+              }
+            />
+            <div className={styles.deptTable}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Code</th>
+                    <th>Department Name</th>
+                    <th>Faculty Count</th>
+                    <th>Submissions</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {departments.map((d, i) => (
+                    <tr key={d.id} className={styles.tableRow}>
+                      <td className={styles.tdIndex}>{i + 1}</td>
+                      <td><strong>{d.code}</strong></td>
+                      <td>{d.name}</td>
+                      <td>{faculty.filter(f => f.department === d.code || f.department === d.name).length}</td>
+                      <td>{submissions.filter(s => s.department === d.code || s.department === d.name).length}</td>
+                      <td>
+                        <button className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
+                          onClick={() => setDeleteDept(d)} title="Delete Department">
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {departments.length === 0 && (
+                    <tr><td colSpan={6} className={styles.emptyRow}>No departments found</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ══════════════════════════════════════
           OVERVIEW
@@ -378,7 +510,7 @@ export default function AdminDashboard() {
               </div>
               <select className={styles.filterSelect} value={deptFilter} onChange={e => setDeptFilter(e.target.value)}>
                 <option value="">All Departments</option>
-                {departments.map(d => <option key={d} value={d}>{d}</option>)}
+                {facultyDepts.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
               <select className={styles.filterSelect} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
                 <option value="">All Roles</option>
@@ -553,6 +685,37 @@ export default function AdminDashboard() {
       )}
 
       {/* ── MODALS ── */}
+      {deptModal && (
+        <DepartmentModal
+          onSave={handleAddDepartment}
+          onClose={() => setDeptModal(false)}
+          saving={deptSaving}
+        />
+      )}
+
+      {deleteDept && (
+        <div className={styles.modalBackdrop} onClick={e => e.target === e.currentTarget && setDeleteDept(null)}>
+          <div className={styles.modal}>
+            <div className={styles.modalHeader}>
+              <h3>Delete Department</h3>
+              <button className={styles.modalClose} onClick={() => setDeleteDept(null)}><X size={16} /></button>
+            </div>
+            <div className={styles.modalBody}>
+              <p style={{ color: 'var(--gray-600)', lineHeight: 1.6 }}>
+                Are you sure you want to delete <strong>{deleteDept.name}</strong>?
+                This will also remove the associated HOD login. This cannot be undone.
+              </p>
+            </div>
+            <div className={styles.modalFooter}>
+              <button className={styles.btnSecondary} onClick={() => setDeleteDept(null)}>Cancel</button>
+              <button className={styles.btnDanger} onClick={() => handleDeleteDept(deleteDept.id)}>
+                <Trash2 size={14} /> Delete Department
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {(editUser !== null) && (
         <UserModal
           user={editUser === 'new' ? null : editUser}

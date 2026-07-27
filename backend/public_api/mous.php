@@ -18,7 +18,19 @@ try {
                m.purpose, m.scope, m.collab_areas, m.department
         FROM mous m
         WHERE m.department_id = ?
-          AND m.approval_status = 'Approved'
+          AND (
+            m.approval_status = 'Approved'
+            OR (
+              m.approval_status = 'Pending'
+              AND EXISTS (
+                SELECT 1 FROM submissions s
+                WHERE s.title = m.title
+                  AND s.submitted_by = m.submitted_by
+                  AND s.type = 'MoU'
+                  AND s.status = 'Approved'
+              )
+            )
+          )
         ORDER BY m.start_date DESC
     ");
     $stmt->execute([$deptId]);

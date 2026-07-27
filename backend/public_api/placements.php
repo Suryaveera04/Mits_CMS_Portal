@@ -20,7 +20,7 @@ try {
                p.description, p.department
         FROM placements p
         WHERE p.department_id = ?
-          AND p.status = 'Published'
+          AND (p.status IN ('Published','Approved') OR p.status IS NULL OR p.status = '')
         ORDER BY p.year DESC, p.created_at DESC
     ");
     $stmt->execute([$deptId]);

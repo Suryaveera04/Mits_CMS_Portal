@@ -130,25 +130,25 @@ export default function HODProfileView() {
   return (
     <div className={styles.root}>
 
-      {/* HERO */}
+      {/* ── HERO ── */}
       <div className={styles.profileHero}>
         <div className={styles.heroBanner} />
         <div className={styles.heroBody}>
           <div className={styles.avatarCircle}>
             {user.avatar
-              ? <img src={user.avatar} alt="" className={styles.avatarImg} />
+              ? <img src={user.avatar} alt={user.name} className={styles.avatarImg} />
               : <Avatar name={user.name} size={88} />
             }
           </div>
           <div className={styles.profileInfo}>
             <div className={styles.profileName}>{user.name}</div>
-            {user.designation && <div className={styles.profileDesignation}>{user.designation}</div>}
-            {user.department  && <div className={styles.profileDept}>{user.department} Department</div>}
-            {user.email       && <div className={styles.profileDept}>{user.email}</div>}
+            {user.designation  && <div className={styles.profileDesignation}>{user.designation}</div>}
+            {user.department   && <div className={styles.profileDept}>{user.department} Department</div>}
+            {user.email        && <div className={styles.profileDept}>{user.email}</div>}
             {user.qualification && <div className={styles.profileDept}>{user.qualification}</div>}
             <div className={styles.profileMeta}>
-              <span style={{ display:'inline-flex', alignItems:'center', gap:5, fontSize:'0.8rem', fontWeight:600, color:'#15803D', background:'#F0FDF4', border:'1px solid #BBF7D0', borderRadius:20, padding:'3px 10px' }}>
-                <CheckCircle size={12} /> HOD — No approval required
+              <span style={{ display:'inline-flex', alignItems:'center', gap:5, fontSize:'0.78rem', fontWeight:700, color:'#15803D', background:'#F0FDF4', border:'1px solid #BBF7D0', borderRadius:20, padding:'4px 12px' }}>
+                <CheckCircle size={12} /> HOD — Auto Approved
               </span>
             </div>
           </div>
@@ -160,11 +160,11 @@ export default function HODProfileView() {
         </div>
       </div>
 
-      {/* EMPTY STATE */}
+      {/* ── EMPTY STATE ── */}
       {!hasSections && (
-        <div style={{ padding: '40px 24px', textAlign: 'center', background: 'var(--white)', border: '1px solid var(--gray-200)', borderRadius: 12, color: 'var(--gray-400)' }}>
-          <FileText size={36} style={{ marginBottom: 12, opacity: 0.4 }} />
-          <p style={{ fontSize: '0.95rem', marginBottom: 16 }}>No profile data yet. Go to Edit Profile to add your details.</p>
+        <div className={styles.emptyState}>
+          <FileText size={36} style={{ opacity: 0.35 }} />
+          <p>No profile data yet. Click Edit Profile to add your details.</p>
           <button className={styles.btnSubmit} onClick={() => navigate('/profile')}>
             <Pencil size={14} /> Edit Profile
           </button>

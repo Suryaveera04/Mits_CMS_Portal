@@ -5,7 +5,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit(0); }
 $data = json_decode(file_get_contents('php://input'), true);
 
 if (empty($data['title']) || empty($data['partnerOrg'])) {
-    echo json_encode(['success' => false, 'message' => 'Missing required fields']);
+    echo json_encode(['success' => false, 'message' => 'Missing required fields: title and partnerOrg are required']);
     exit;
 }
 
@@ -52,7 +52,7 @@ try {
         'students_benefited'  => intval($data['studentsBenefited']   ?? 0),
         'internships_provided'=> intval($data['internshipsProvided'] ?? 0),
         'joint_events'        => intval($data['jointEvents']         ?? 0),
-        'approval_status'     => $data['approvalStatus']     ?? 'Draft',
+        'approval_status'     => $data['status'] ?? $data['approvalStatus'] ?? 'Draft',
         'submitted_by'        => $submittedBy,
     ];
 

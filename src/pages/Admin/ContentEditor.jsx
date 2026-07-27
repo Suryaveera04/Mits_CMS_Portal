@@ -14,8 +14,8 @@ import PublicationsForm from './PublicationsForm';
 import PlacementsForm from './PlacementsForm';
 import StudentProjectsForm from './StudentProjectsForm';
 import SubjectsForm from './SubjectsForm';
-import { ArrowLeft, Calendar, Handshake, Newspaper, TrendingUp } from 'lucide-react';
-import { Award, FileText, BookOpen, Briefcase, Code, ClipboardList } from 'lucide-react';
+import { ArrowLeft, Calendar, Handshake, Newspaper, TrendingUp, MapPin, Globe, Building, Tag, ExternalLink, Play, Users, DollarSign } from 'lucide-react';
+import { Award, FileText, BookOpen, Briefcase, Code, ClipboardList, User, CheckCircle } from 'lucide-react';
 import styles from './ContentEditor.module.css';
 
 const TYPE_LABELS = {
@@ -65,299 +65,401 @@ function TypePicker({ onSelect }) {
   );
 }
 
+/* ── Preview helpers ── */
+function PreviewInfoRow({ label, value }) {
+  if (!value) return null;
+  return (
+    <div className={styles.pvRow}>
+      <span className={styles.pvLabel}>{label}</span>
+      <span className={styles.pvValue}>{value}</span>
+    </div>
+  );
+}
+
+function PreviewSection({ title, accent, children }) {
+  return (
+    <div className={styles.pvSection} style={{ '--acc': accent || '#2563eb' }}>
+      <div className={styles.pvSectionTitle}>{title}</div>
+      <div className={styles.pvSectionBody}>{children}</div>
+    </div>
+  );
+}
+
+function StatusChip({ status }) {
+  const map = {
+    Published: { bg: '#dcfce7', color: '#15803d', dot: '#22c55e' },
+    Approved:  { bg: '#dcfce7', color: '#15803d', dot: '#22c55e' },
+    Draft:     { bg: '#f1f5f9', color: '#475569', dot: '#94a3b8' },
+    Pending:   { bg: '#fef3c7', color: '#92400e', dot: '#f59e0b' },
+  };
+  const s = map[status] || map.Draft;
+  return (
+    <span className={styles.pvChip} style={{ background: s.bg, color: s.color }}>
+      <span className={styles.pvChipDot} style={{ background: s.dot }} />
+      {status}
+    </span>
+  );
+}
+
+function EventFullPreview({ d, meta }) {
+  return (
+    <>
+      {(d.poster || d.images?.[0]?.url) && (
+        <div className={styles.pvHero}>
+          <img src={d.poster || d.images[0].url} alt={d.title} className={styles.pvHeroImg} />
+          <div className={styles.pvHeroOverlay} />
+        </div>
+      )}
+      <div className={styles.pvContent}>
+        <div className={styles.pvTypeRow}>
+          <span className={styles.pvTypeBadge} style={{ background: meta.bg, color: meta.color }}>
+            <Calendar size={11} /> {d.eventType || 'Event'}
+          </span>
+          <StatusChip status={d.status || 'Draft'} />
+        </div>
+        <h2 className={styles.pvTitle}>{d.title || 'Event Title'}</h2>
+        <div className={styles.pvMetaRow}>
+          {d.fromDate && <span><Calendar size={12} /> {d.fromDate}{d.toDate ? ` → ${d.toDate}` : ''}</span>}
+          {d.mode    && <span><Globe size={12} /> {d.mode}</span>}
+          {d.venue   && <span><MapPin size={12} /> {d.venue}</span>}
+          {d.department && <span><Building size={12} /> {d.department}</span>}
+        </div>
+
+        <PreviewSection title="Event Details" accent={meta.color}>
+          <PreviewInfoRow label="Event ID"      value={d.eventId} />
+          <PreviewInfoRow label="Duration"      value={d.duration} />
+          <PreviewInfoRow label="Address"       value={d.address} />
+          <PreviewInfoRow label="Collaboration" value={d.collaborationDept} />
+          <PreviewInfoRow label="Reg. Link"     value={d.registrationLink} />
+        </PreviewSection>
+
+        {d.description && (
+          <PreviewSection title="Description" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.description }} />
+          </PreviewSection>
+        )}
+
+        {d.resourcePersons?.length > 0 && (
+          <PreviewSection title={`Resource Persons (${d.resourcePersons.length})`} accent={meta.color}>
+            {d.resourcePersons.map((rp, i) => (
+              <div key={i} className={styles.pvPerson}>
+                <div className={styles.pvPersonAvatar}><User size={14} /></div>
+                <div>
+                  <div className={styles.pvPersonName}>{rp.name}</div>
+                  <div className={styles.pvPersonMeta}>
+                    {rp.designation && <span>{rp.designation}</span>}
+                    {rp.institute   && <span>{rp.institute}</span>}
+                    {rp.experience  && <span>{rp.experience} yrs</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </PreviewSection>
+        )}
+
+        {(d.participantTypes?.length > 0 || d.totalRegistered) && (
+          <PreviewSection title="Participants" accent={meta.color}>
+            {d.participantTypes?.length > 0 && <PreviewInfoRow label="Types" value={d.participantTypes.join(', ')} />}
+            <PreviewInfoRow label="Registered" value={d.totalRegistered} />
+            <PreviewInfoRow label="Attended"   value={d.totalAttended} />
+          </PreviewSection>
+        )}
+
+        {d.outcome && (
+          <PreviewSection title="Outcome / Summary" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.outcome }} />
+          </PreviewSection>
+        )}
+
+        {d.coordinators?.length > 0 && (
+          <PreviewSection title={`Coordinators (${d.coordinators.length})`} accent={meta.color}>
+            {d.coordinators.map((c, i) => (
+              <div key={i} className={styles.pvPerson}>
+                <div className={styles.pvPersonAvatar}><User size={14} /></div>
+                <div>
+                  <div className={styles.pvPersonName}>{c.name}</div>
+                  <div className={styles.pvPersonMeta}>
+                    {c.email   && <span>{c.email}</span>}
+                    {c.contact && <span>{c.contact}</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </PreviewSection>
+        )}
+
+        {(d.approvedBudget || d.expenditure) && (
+          <PreviewSection title="Budget" accent={meta.color}>
+            <PreviewInfoRow label="Approved" value={d.approvedBudget ? `₹${d.approvedBudget}` : null} />
+            <PreviewInfoRow label="Spent"    value={d.expenditure    ? `₹${d.expenditure}`    : null} />
+            <PreviewInfoRow label="Sponsor"  value={d.sponsorOrg} />
+            <PreviewInfoRow label="Sponsor ₹" value={d.sponsorAmount ? `₹${d.sponsorAmount}` : null} />
+          </PreviewSection>
+        )}
+
+        {d.geoPhotos?.length > 0 && (
+          <PreviewSection title={`Photos (${d.geoPhotos.length})`} accent={meta.color}>
+            <div className={styles.pvGallery}>
+              {d.geoPhotos.map((img, i) => <img key={i} src={img.url} alt="" className={styles.pvGalleryImg} />)}
+            </div>
+          </PreviewSection>
+        )}
+
+        {d.images?.length > 0 && (
+          <PreviewSection title={`Gallery (${d.images.length})`} accent={meta.color}>
+            <div className={styles.pvGallery}>
+              {d.images.map((img, i) => <img key={i} src={img.url} alt="" className={styles.pvGalleryImg} />)}
+            </div>
+          </PreviewSection>
+        )}
+
+        {d.tags?.length > 0 && (
+          <div className={styles.pvTags}>
+            {d.tags.map(t => <span key={t} className={styles.pvTag}><Tag size={10} />{t}</span>)}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function MoUFullPreview({ d, meta }) {
+  return (
+    <>
+      {d.signingImages?.[0]?.url && (
+        <div className={styles.pvHero}>
+          <img src={d.signingImages[0].url} alt={d.title} className={styles.pvHeroImg} />
+          <div className={styles.pvHeroOverlay} />
+        </div>
+      )}
+      <div className={styles.pvContent}>
+        <div className={styles.pvTypeRow}>
+          <span className={styles.pvTypeBadge} style={{ background: meta.bg, color: meta.color }}>
+            <Handshake size={11} /> MoU
+          </span>
+          <StatusChip status={d.status || 'Draft'} />
+        </div>
+        <h2 className={styles.pvTitle}>{d.title || 'MoU Title'}</h2>
+        <div className={styles.pvMetaRow}>
+          {d.partnerOrg && <span><Handshake size={12} /> {d.partnerOrg}</span>}
+          {d.country    && <span><Globe size={12} /> {d.country}</span>}
+          {d.orgType    && <span><Building size={12} /> {d.orgType}</span>}
+          {d.startDate  && <span><Calendar size={12} /> {d.startDate}{d.endDate ? ` → ${d.endDate}` : ''}</span>}
+        </div>
+
+        <PreviewSection title="MoU Details" accent={meta.color}>
+          <PreviewInfoRow label="MoU ID"     value={d.mouId} />
+          <PreviewInfoRow label="Category"   value={d.mouCategory} />
+          <PreviewInfoRow label="Duration"   value={d.duration} />
+          <PreviewInfoRow label="Renewal"    value={d.renewalOption} />
+          <PreviewInfoRow label="Department" value={d.department} />
+        </PreviewSection>
+
+        {d.purpose && (
+          <PreviewSection title="Purpose" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.purpose }} />
+          </PreviewSection>
+        )}
+        {d.scope && (
+          <PreviewSection title="Scope" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.scope }} />
+          </PreviewSection>
+        )}
+        {d.objectives && (
+          <PreviewSection title="Objectives" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.objectives }} />
+          </PreviewSection>
+        )}
+
+        {d.collabAreas?.length > 0 && (
+          <PreviewSection title="Collaboration Areas" accent={meta.color}>
+            <div className={styles.pvTags} style={{ padding: '8px 0 0' }}>
+              {d.collabAreas.map(a => <span key={a} className={styles.pvTag}>{a}</span>)}
+            </div>
+          </PreviewSection>
+        )}
+
+        {(d.studentBenefits || d.facultyBenefits || d.expectedOutcomes) && (
+          <PreviewSection title="Benefits & Outcomes" accent={meta.color}>
+            {d.studentBenefits  && <><div className={styles.pvSubLabel}>Students</div><div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.studentBenefits }} /></>}
+            {d.facultyBenefits  && <><div className={styles.pvSubLabel}>Faculty</div><div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.facultyBenefits }} /></>}
+            {d.expectedOutcomes && <><div className={styles.pvSubLabel}>Expected Outcomes</div><div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.expectedOutcomes }} /></>}
+          </PreviewSection>
+        )}
+
+        {(d.internalCoordinators?.length > 0 || d.externalCoordinators?.length > 0) && (
+          <PreviewSection title="Coordinators" accent={meta.color}>
+            {d.internalCoordinators?.map((c, i) => (
+              <div key={i} className={styles.pvPerson}>
+                <div className={styles.pvPersonAvatar}><User size={14} /></div>
+                <div>
+                  <div className={styles.pvPersonName}>{c.name} <span className={styles.pvCoordBadge}>Internal</span></div>
+                  <div className={styles.pvPersonMeta}>{c.email && <span>{c.email}</span>}</div>
+                </div>
+              </div>
+            ))}
+            {d.externalCoordinators?.map((c, i) => (
+              <div key={i} className={styles.pvPerson}>
+                <div className={styles.pvPersonAvatar}><User size={14} /></div>
+                <div>
+                  <div className={styles.pvPersonName}>{c.name} <span className={styles.pvCoordBadge} style={{ background: '#fef3c7', color: '#92400e' }}>External</span></div>
+                  <div className={styles.pvPersonMeta}>{c.designation && <span>{c.designation}</span>}{c.email && <span>{c.email}</span>}</div>
+                </div>
+              </div>
+            ))}
+          </PreviewSection>
+        )}
+
+        {(d.activitiesConducted || d.studentsBenefited || d.internshipsProvided || d.jointEvents) && (
+          <PreviewSection title="Implementation" accent={meta.color}>
+            <PreviewInfoRow label="Activities"   value={d.activitiesConducted} />
+            <PreviewInfoRow label="Students"      value={d.studentsBenefited} />
+            <PreviewInfoRow label="Internships"   value={d.internshipsProvided} />
+            <PreviewInfoRow label="Joint Events"  value={d.jointEvents} />
+          </PreviewSection>
+        )}
+
+        {d.signingImages?.length > 0 && (
+          <PreviewSection title={`Signing Images (${d.signingImages.length})`} accent={meta.color}>
+            <div className={styles.pvGallery}>
+              {d.signingImages.map((img, i) => <img key={i} src={img.url} alt="" className={styles.pvGalleryImg} />)}
+            </div>
+          </PreviewSection>
+        )}
+      </div>
+    </>
+  );
+}
+
+function NewsFullPreview({ d, meta }) {
+  return (
+    <>
+      {d.coverImage && (
+        <div className={styles.pvHero}>
+          <img src={d.coverImage} alt={d.title} className={styles.pvHeroImg} />
+          <div className={styles.pvHeroOverlay} />
+        </div>
+      )}
+      <div className={styles.pvContent}>
+        <div className={styles.pvTypeRow}>
+          <span className={styles.pvTypeBadge} style={{ background: meta.bg, color: meta.color }}>
+            <Newspaper size={11} /> {d.category || 'News'}
+          </span>
+          <StatusChip status={d.status || 'Draft'} />
+          {d.featured === 'Yes' && <span className={styles.pvFeatured}>⭐ Featured</span>}
+        </div>
+        <h2 className={styles.pvTitle}>{d.title || 'News Title'}</h2>
+        <div className={styles.pvMetaRow}>
+          {d.date       && <span><Calendar size={12} /> {d.date}</span>}
+          {d.department && <span><Building size={12} /> {d.department}</span>}
+        </div>
+        {d.summary && (
+          <PreviewSection title="Summary" accent={meta.color}>
+            <p className={styles.pvSummary}>{d.summary}</p>
+          </PreviewSection>
+        )}
+        {d.fullContent && (
+          <PreviewSection title="Full Article" accent={meta.color}>
+            <div className={styles.pvRich} dangerouslySetInnerHTML={{ __html: d.fullContent }} />
+          </PreviewSection>
+        )}
+        {d.gallery?.length > 0 && (
+          <PreviewSection title={`Gallery (${d.gallery.length})`} accent={meta.color}>
+            <div className={styles.pvGallery}>
+              {d.gallery.map((img, i) => <img key={i} src={img.url} alt="" className={styles.pvGalleryImg} />)}
+            </div>
+          </PreviewSection>
+        )}
+        {d.tags?.length > 0 && (
+          <div className={styles.pvTags}>
+            {d.tags.map(t => <span key={t} className={styles.pvTag}><Tag size={10} />{t}</span>)}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function GenericFullPreview({ d, meta, type }) {
+  const Icon = meta?.icon;
+  const title = d.title || d.programTitle || d.name || d.studentName || d.subjectName || `${TYPE_LABELS[type]}`;
+  const skip = new Set(['id', '_id', 'type', 'status', 'createdAt', 'updatedAt', 'pdf', 'coverImage']);
+  const entries = Object.entries(d).filter(([k, v]) => !skip.has(k) && v && typeof v !== 'object');
+
+  return (
+    <>
+      <div className={styles.pvGenericHero} style={{ background: meta?.bg || '#f1f5f9' }}>
+        {Icon && <Icon size={36} color={meta?.color || '#334155'} />}
+      </div>
+      <div className={styles.pvContent}>
+        <div className={styles.pvTypeRow}>
+          <span className={styles.pvTypeBadge} style={{ background: meta?.bg, color: meta?.color }}>
+            {TYPE_LABELS[type]}
+          </span>
+          <StatusChip status={d.status || 'Draft'} />
+        </div>
+        <h2 className={styles.pvTitle}>{title}</h2>
+        {(d.date || d.department) && (
+          <div className={styles.pvMetaRow}>
+            {d.date       && <span><Calendar size={12} /> {d.date}</span>}
+            {d.department && <span><Building size={12} /> {d.department}</span>}
+          </div>
+        )}
+        {entries.length > 0 && (
+          <PreviewSection title="Details" accent={meta?.color}>
+            {entries.map(([k, v]) => (
+              <PreviewInfoRow
+                key={k}
+                label={k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}
+                value={Array.isArray(v) ? v.join(', ') : String(v)}
+              />
+            ))}
+          </PreviewSection>
+        )}
+      </div>
+    </>
+  );
+}
+
 function PreviewPanel({ type, data }) {
   const meta = TYPE_OPTIONS.find((opt) => opt.type === type);
-  const Icon = meta?.icon;
 
   if (!type) {
     return (
       <aside className={styles.previewPane}>
         <div className={styles.previewHeader}>
           <h3>Live Preview</h3>
-          <span>Choose a content type to begin</span>
+          <p>Choose a content type to begin</p>
+        </div>
+        <div className={styles.pvEmptyState}>
+          <div className={styles.pvEmptyIcon}>👁</div>
+          <p>Your content will be previewed here as you fill in the form.</p>
         </div>
       </aside>
     );
   }
 
-  const title =
-    data?.title ||
-    data?.programTitle ||
-    data?.name ||
-    data?.subjectName ||
-    `${TYPE_LABELS[type]} title`;
-
-  const status = data?.status || 'Draft';
-  const tags = Array.isArray(data?.tags)
-    ? data.tags
-    : typeof data?.tags === 'string'
-      ? data.tags.split(',').map((t) => t.trim()).filter(Boolean)
-      : [];
-
-  const infoValue = (value, fallback = 'Not added yet') => value || fallback;
-
-  const renderPreview = () => {
-    if (type === 'Subject') {
-      return (
-        <div className={styles.subjectPreviewWrap}>
-          <div className={styles.subjectPreviewMeta}>
-            <span>{data?.regulation || 'Regulation'}</span>
-            <span>{data?.semester || 'Semester'}</span>
-          </div>
-          <table className={styles.subjectPreviewTable}>
-            <thead>
-              <tr>
-                <th>S.No</th>
-                <th>Name of the Subject</th>
-                <th>Type</th>
-                <th>Credits</th>
-                <th>Code</th>
-                <th>Faculty</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>1</td>
-                <td>{data?.name || 'Subject Name'}</td>
-                <td>{data?.type || '-'}</td>
-                <td>{data?.credits || '-'}</td>
-                <td>{data?.code || '-'}</td>
-                <td>{data?.faculty || '-'}</td>
-                <td>{status}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      );
-    }
-
-    if (type === 'Trending') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.trendingPreviewThumb}>
-            {data?.coverImage ? (
-              <img src={data.coverImage} alt={title} className={styles.trendingPreviewImg} />
-            ) : (
-              <div className={styles.trendingPreviewPlaceholder}>
-                <Icon size={28} color="#fff" />
-              </div>
-            )}
-            <div className={styles.trendingPreviewOverlay}>
-              <TrendingUp size={18} color="#fff" />
-            </div>
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.date || 'No date'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{data?.reelUrl ? 'Reel URL linked' : 'No reel URL added yet'}</p>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'Placement') {
-      const isTraining = data?.subtype === 'Training';
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#fff1f2' }}>
-            <Briefcase size={28} color="#dc2626" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{data?.subtype || 'Placement'}</span>
-              <span className={styles.entryDate}>{data?.year || data?.startDate || 'No year'}</span>
-            </div>
-            <h4>{isTraining ? infoValue(data?.programTitle, 'Training Program') : infoValue(data?.studentName, 'Student Name')}</h4>
-            <p>
-              {isTraining
-                ? `${infoValue(data?.conductedBy)} · ${infoValue(data?.trainingType)}`
-                : `${infoValue(data?.companyName)} · ${infoValue(data?.role)}`}
-            </p>
-            <div className={styles.previewMetaGrid}>
-              <span>{isTraining ? infoValue(data?.startDate, 'Start Date') : infoValue(data?.rollNumber, 'Roll No')}</span>
-              <span>{isTraining ? infoValue(data?.endDate, 'End Date') : infoValue(data?.placementType, 'Placement Type')}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'Project') {
-      const stack = typeof data?.stack === 'string' ? data.stack.split(',').map((s) => s.trim()).filter(Boolean) : [];
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#eff6ff' }}>
-            <Code size={28} color="#2563eb" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.academicYear || 'Academic Year'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.guide)} · {infoValue(data?.github, 'GitHub pending')}</p>
-            {stack.length > 0 && (
-              <div className={styles.previewTags}>
-                {stack.slice(0, 4).map((item) => <span key={item}>{item}</span>)}
-              </div>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'Publication') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#eff6ff' }}>
-            <BookOpen size={28} color="#1d4ed8" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.year || 'Year'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.authors)} · {infoValue(data?.venue)}</p>
-            <div className={styles.previewMetaGrid}>
-              <span>{infoValue(data?.doi, 'DOI pending')}</span>
-              <span>{infoValue(data?.citationCount, '0 citations')}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'Patent') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#f5f3ff' }}>
-            <FileText size={28} color="#7c3aed" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.filingDate || 'Filing date'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.inventors)} · {infoValue(data?.office)}</p>
-            <div className={styles.previewMetaGrid}>
-              <span>{infoValue(data?.patentNumber, 'Patent no.')}</span>
-              <span>{infoValue(data?.applicationNumber, 'Application no.')}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'Achievement') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#ecfeff' }}>
-            <Award size={28} color="#0ea5a4" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.date || 'Date'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.name)} · {infoValue(data?.achievementType)}</p>
-            <div className={styles.previewMetaGrid}>
-              <span>{infoValue(data?.department, 'Department')}</span>
-              <span>{data?.pdf ? 'PDF attached' : 'PDF pending'}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'MoU') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.entryPreviewThumb} style={{ background: '#ecfeff' }}>
-            <Handshake size={28} color="#0891b2" />
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.startDate || 'Start date'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.partnerOrg)} · {infoValue(data?.country)}</p>
-            <div className={styles.previewMetaGrid}>
-              <span>{infoValue(data?.mouCategory, 'Category')}</span>
-              <span>{infoValue(data?.duration, 'Duration')}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'News') {
-      return (
-        <div className={styles.entryPreviewCard}>
-          <div className={styles.newsPreviewHero}>
-            {data?.coverImage ? (
-              <img src={data.coverImage} alt={title} className={styles.newsPreviewImg} />
-            ) : (
-              <div className={styles.newsPreviewPlaceholder}>
-                <Newspaper size={28} color="#fff" />
-              </div>
-            )}
-          </div>
-          <div className={styles.entryPreviewBody}>
-            <div className={styles.entryPreviewTopRow}>
-              <span className={styles.entryStatus}>{status}</span>
-              <span className={styles.entryDate}>{data?.date || 'Date'}</span>
-            </div>
-            <h4>{title}</h4>
-            <p>{infoValue(data?.summary, 'Short summary will appear here.')}</p>
-            <div className={styles.previewMetaGrid}>
-              <span>{infoValue(data?.category, 'Category')}</span>
-              <span>{data?.featured === 'Yes' ? 'Featured' : 'Standard'}</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className={styles.entryPreviewCard}>
-        <div className={styles.entryPreviewThumb} style={{ background: meta?.bg || '#f1f5f9' }}>
-          {Icon ? <Icon size={26} color={meta?.color || '#334155'} /> : null}
-        </div>
-        <div className={styles.entryPreviewBody}>
-          <div className={styles.entryPreviewTopRow}>
-            <span className={styles.entryStatus}>{status}</span>
-            <span className={styles.entryDate}>{data?.date || data?.startDate || data?.year || 'No date'}</span>
-          </div>
-          <h4>{title}</h4>
-          {type === 'Event' && <p>{data?.eventType || 'Event'} · {data?.venue || 'Venue pending'}</p>}
-          {type === 'Trending' && <p>{data?.reelUrl ? 'Reel linked' : 'No reel URL yet'}</p>}
-
-          {tags.length > 0 && (
-            <div className={styles.previewTags}>
-              {tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
+  const d = data || {};
 
   return (
     <aside className={styles.previewPane}>
       <div className={styles.previewHeader}>
-        <h3>Live Preview</h3>
-        <span>Exactly how it will appear in Content Studio</span>
+        <div className={styles.previewHeaderLeft}>
+          <h3>Live Preview</h3>
+          <p>Updates as you type</p>
+        </div>
+        {meta && (
+          <span className={styles.pvLiveIndicator}>
+            <span className={styles.pvLiveDot} /> Live
+          </span>
+        )}
       </div>
-
-      {renderPreview()}
+      <div className={styles.pvDoc}>
+        {type === 'Event' ? <EventFullPreview d={d} meta={meta} /> :
+         type === 'MoU'   ? <MoUFullPreview   d={d} meta={meta} /> :
+         type === 'News'  ? <NewsFullPreview  d={d} meta={meta} /> :
+         <GenericFullPreview d={d} meta={meta} type={type} />}
+      </div>
     </aside>
   );
 }
@@ -387,18 +489,19 @@ export default function ContentEditor() {
   const [saving, setSaving] = useState(null);
   const [previewData, setPreviewData] = useState(null);
 
-  // Find existing item if editing
+  // Find existing item if editing (compare as strings to handle number IDs from DB)
   const existing = useMemo(() => {
     if (!itemId || !type) return null;
+    const match = (item) => String(item._id || item.id) === String(itemId);
     switch (type) {
-      case 'Trending': return trending.find(t => (t._id || t.id) === itemId);
-      case 'Event': case 'MoU': case 'News': return events.find(e => (e._id || e.id) === itemId);
-      case 'Achievement': return achievements.find(a => (a._id || a.id) === itemId);
-      case 'Patent': return patents.find(p => (p._id || p.id) === itemId);
-      case 'Publication': return publications.find(p => (p._id || p.id) === itemId);
-      case 'Placement': return placements.find(p => (p._id || p.id) === itemId);
-      case 'Project': return projects.find(p => (p._id || p.id) === itemId);
-      case 'Subject': return subjects.find(s => (s._id || s.id) === itemId);
+      case 'Trending': return trending.find(match);
+      case 'Event': case 'MoU': case 'News': return events.find(match);
+      case 'Achievement': return achievements.find(match);
+      case 'Patent': return patents.find(match);
+      case 'Publication': return publications.find(match);
+      case 'Placement': return placements.find(match);
+      case 'Project': return projects.find(match);
+      case 'Subject': return subjects.find(match);
       default: return null;
     }
   }, [itemId, type, trending, events, achievements, patents, publications, placements, projects, subjects]);
@@ -419,7 +522,12 @@ export default function ContentEditor() {
         ? 'Draft'
         : type === 'Trending' ? 'Published' : 'Approved';
 
-      const saveData = { ...data, status: finalStatus, department: user?.department };
+      const saveData = {
+        ...data,
+        status: finalStatus,
+        department: data.department || user?.department,
+        submittedBy: data.submittedBy || user?._id || user?.id,
+      };
 
       // Dispatch to the correct API based on type
       switch (type) {
@@ -466,16 +574,16 @@ export default function ContentEditor() {
         default:
           throw new Error('Unknown content type');
       }
-      
+
       toast(
         itemId
           ? `${TYPE_LABELS[type]} updated successfully`
-          : `${TYPE_LABELS[type]} ${isDraft ? 'saved as draft' : 'published successfully'}`,
+          : `${TYPE_LABELS[type]} ${isDraft ? 'saved as draft' : 'submitted successfully'}`,
         isDraft ? 'info' : 'success'
       );
       navigate('/content');
     } catch (e) {
-      toast('Failed to save. Please try again.', 'error');
+      toast(e?.message || 'Failed to save. Please try again.', 'error');
     } finally {
       setSaving(null);
     }

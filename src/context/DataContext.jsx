@@ -5,7 +5,7 @@ import {
   eventsAPI, trendingAPI, notificationsAPI,
   achievementsAPI, patentsAPI, publicationsAPI,
   placementsAPI, projectsAPI, subjectsAPI,
-  mousAPI, newsAPI,
+  mousAPI, newsAPI, departmentsAPI,
 } from '../services/api';
 import { useAuth } from './useAuth';
 
@@ -89,6 +89,7 @@ export function DataProvider({ children }) {
   const { user, updateUser } = useAuth();
   const userId = user?._id || user?.id || null;
 
+  const [departments,    setDepartments]    = useState([]);
   const [faculty,        setFaculty]        = useState([]);
   const [profileSections,setProfileSections]= useState(EMPTY_PROFILE);  // working draft
   const [approvedProfile,setApprovedProfile]= useState(null);           // last HOD-approved snapshot
@@ -126,7 +127,8 @@ export function DataProvider({ children }) {
     async function loadAll() {
       setLoading(true);
       try {
-        const [fac, subs, evs, mousList, newsList, trnd, achs, pats, pubs, plas, projs, subsjs] = await Promise.all([
+        const [depts, fac, subs, evs, mousList, newsList, trnd, achs, pats, pubs, plas, projs, subsjs] = await Promise.all([
+          departmentsAPI.getAll(),
           facultyAPI.getAll(),
           submissionsAPI.getAll(),
           eventsAPI.getAll(),
@@ -140,6 +142,7 @@ export function DataProvider({ children }) {
           projectsAPI.getAll(),
           subjectsAPI.getAll(),
         ]);
+        setDepartments(depts);
         setFaculty(fac);
         setSubmissions(subs);
         setEvents([...evs, ...mousList, ...newsList]);
@@ -629,6 +632,18 @@ export function DataProvider({ children }) {
 
   const getPublicProfileSections = useCallback(() => profileSections, [profileSections]);
 
+  // ── DEPARTMENTS ────────────────────────────────────────────────────────────
+  const addDepartment = useCallback(async (data) => {
+    const created = await departmentsAPI.create(data);
+    setDepartments((prev) => [...prev, created]);
+    return created;
+  }, []);
+
+  const removeDepartment = useCallback(async (id) => {
+    await departmentsAPI.remove(id);
+    setDepartments((prev) => prev.filter((d) => d.id !== id));
+  }, []);
+
   // ── FACULTY HELPERS ────────────────────────────────────────────────────────
   const addFaculty = useCallback(async (data) => {
     try {
@@ -686,6 +701,7 @@ export function DataProvider({ children }) {
   return (
     <DataContext.Provider value={{
       // State
+      departments, setDepartments,
       submissions, setSubmissions,
       profileSections, approvedProfile, profileStatus, setProfileStatus,
       events, trending, achievements, patents, publications, placements, projects, subjects, faculty, setFaculty,
@@ -731,6 +747,9 @@ export function DataProvider({ children }) {
 
       // Notifications
       addNotification, markAllRead, markOneRead, clearAllNotifications,
+
+      // Departments
+      addDepartment, removeDepartment,
 
       // Faculty management
       addFaculty, updateFaculty, removeFaculty,

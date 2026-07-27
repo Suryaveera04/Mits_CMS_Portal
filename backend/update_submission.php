@@ -41,6 +41,24 @@ try {
         WHERE id = ?
     ")->execute([$status, $reviewed_by, json_encode($comments), $submission_id]);
 
+    // ── Update status on the actual content table ────────────────────────────
+    $contentTableMap = [
+        'Publication' => 'publications',
+        'Patent'      => 'patents',
+        'Achievement' => 'achievements',
+        'Event'       => 'events',
+        'MoU'         => 'mous',
+        'Placement'   => 'placements',
+        'Project'     => 'projects',
+    ];
+    if (isset($contentTableMap[$submission['type']])) {
+        $tbl       = $contentTableMap[$submission['type']];
+        $newStatus = ($status === 'Approved') ? 'Approved' : 'Rejected';
+        $pdo->prepare(
+            "UPDATE `$tbl` SET status = ? WHERE title = ? AND submitted_by = ? AND department = ?"
+        )->execute([$newStatus, $submission['title'], $faculty_id, $submission['department']]);
+    }
+
     // ── Handle Profile submissions ────────────────────────────────────────────
     if ($submission['type'] === 'Profile') {
 

@@ -64,3 +64,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+.errorPanel {
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-left: 4px solid #EF4444;
+  border-radius: 8px;
+}
+
+.errorPanelHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #DC2626;
+  margin-bottom: 6px;
+}
+
+.errorList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.errorList li {
+  font-size: 13px;
+  color: #B91C1C;
+}

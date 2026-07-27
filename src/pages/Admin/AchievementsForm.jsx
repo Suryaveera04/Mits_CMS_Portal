@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, FormField, Input, Textarea, Select, useToast } from '../../components/common/UI';
 import { useAuth } from '../../context/useAuth';
 import { useData } from '../../context/DataContext';
-import { Save } from 'lucide-react';
+import { Save, AlertCircle } from 'lucide-react';
 import { useLocalDraft } from '../../hooks/useLocalDraft';
 import modernStyles from './ModernForm.module.css';
 
@@ -26,7 +26,8 @@ export default function AchievementsForm({ initial = {}, onSave, onClose, saving
     status: initial.status || 'Draft',
   });
 
-  const setField = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
+  const [errors, setErrors] = useState([]);
+  const setField = (k, v) => { setErrors([]); setForm(prev => ({ ...prev, [k]: v })); };
 
   const { clearDraft, lastSavedAt } = useLocalDraft({
     draftType: 'Achievement',
@@ -41,8 +42,16 @@ export default function AchievementsForm({ initial = {}, onSave, onClose, saving
     onPreviewChange?.({ ...form, type: 'Achievement' });
   }, [form, onPreviewChange]);
 
+  function validate(forSubmit) {
+    const errs = [];
+    if (!form.title) errs.push('Title is required');
+    if (forSubmit && !form.pdf && !initial.pdf) errs.push('Supporting PDF is required');
+    return errs;
+  }
+
   const handleSubmit = async (publish = false) => {
-    if (!form.title || (!form.pdf && !initial.pdf)) return toast('Title and supporting PDF are required', 'warning');
+    const errs = validate(publish);
+    if (errs.length) { setErrors(errs); return; }
     const payload = { ...form, status: publish ? 'Published' : 'Draft', submittedBy: (user?._id || user?.id) };
     if (onSave) onSave(payload);
     clearDraft();
@@ -99,6 +108,12 @@ export default function AchievementsForm({ initial = {}, onSave, onClose, saving
         </FormField>
       </div>
 
+      {errors.length > 0 && (
+        <div className={modernStyles.errorPanel}>
+          <div className={modernStyles.errorPanelHeader}><AlertCircle size={15} /> Please fix the following errors</div>
+          <ul className={modernStyles.errorList}>{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      )}
       <div className={modernStyles.actions}>
         <Button variant="secondary" onClick={() => onClose && onClose()}>Cancel</Button>
         <Button onClick={() => handleSubmit(false)} loading={saving === 'draft'}>Save Draft</Button>

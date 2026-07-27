@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, FormField, Input, Textarea, useToast } from '../../components/common/UI';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/useAuth';
+import { AlertCircle } from 'lucide-react';
 import { useLocalDraft } from '../../hooks/useLocalDraft';
 import modernStyles from './ModernForm.module.css';
 
@@ -28,7 +29,8 @@ export default function PatentsForm({ initial = {}, onSave, onClose, saving, onP
     status: initial.status || 'Draft',
   });
 
-  const setField = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
+  const [errors, setErrors] = useState([]);
+  const setField = (k, v) => { setErrors([]); setForm(prev => ({ ...prev, [k]: v })); };
 
   const { clearDraft, lastSavedAt } = useLocalDraft({
     draftType: 'Patent',
@@ -43,8 +45,15 @@ export default function PatentsForm({ initial = {}, onSave, onClose, saving, onP
     onPreviewChange?.({ ...form, type: 'Patent' });
   }, [form, onPreviewChange]);
 
+  function validate() {
+    const errs = [];
+    if (!form.title) errs.push('Patent Title is required');
+    return errs;
+  }
+
   const handleSubmit = async (publish = false) => {
-    if (!form.title) return toast('Title is required', 'warning');
+    const errs = validate();
+    if (errs.length) { setErrors(errs); return; }
     const payload = { ...form, status: publish ? 'Published' : 'Draft', submittedBy: (user?._id || user?.id) };
     if (onSave) onSave(payload);
     clearDraft();
@@ -81,6 +90,12 @@ export default function PatentsForm({ initial = {}, onSave, onClose, saving, onP
         </div>
       </div>
 
+      {errors.length > 0 && (
+        <div className={modernStyles.errorPanel}>
+          <div className={modernStyles.errorPanelHeader}><AlertCircle size={15} /> Please fix the following errors</div>
+          <ul className={modernStyles.errorList}>{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      )}
       <div className={modernStyles.actions}>
         <Button variant="secondary" onClick={() => onClose && onClose()}>Cancel</Button>
         <Button onClick={() => handleSubmit(false)} loading={saving === 'draft'}>Save Draft</Button>

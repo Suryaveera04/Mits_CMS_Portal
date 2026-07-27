@@ -42,31 +42,14 @@ export default function Login() {
   const handleApiLogin = async (loginEmail, loginPassword) => {
     setError('');
     setLoading(true);
-    // Try real backend first, fall back to local mock if network fails or backend unreachable
     try {
-      // Determine role from selectedRole or scan the email intelligently
-      let role = selectedRole || 'faculty';
-      const emailLower = loginEmail.toLowerCase();
-      if (emailLower.includes('admin')) {
-        role = 'admin';
-      } else if (
-        emailLower.includes('hod') || 
-        emailLower.includes('padma') || 
-        emailLower.includes('kalpana') || 
-        emailLower.includes('persis') || 
-        emailLower.includes('vijay') || 
-        emailLower.includes('manavaal') || 
-        emailLower.includes('rajasek') || 
-        emailLower.includes('baskar')
-      ) {
-        role = 'hod';
-      }
+      const role = selectedRole || 'faculty';
 
       const apiBase = import.meta.env.VITE_API_BASE_URL || '/backend';
       const res = await fetch(`${apiBase}/login.php`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: loginEmail.split('@')[0], password: loginPassword, role }),
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword, role }),
       });
 
       const rawText = await res.text();

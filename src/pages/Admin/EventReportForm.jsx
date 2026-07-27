@@ -1,6 +1,7 @@
 // src/pages/Admin/EventReportForm.jsx
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../context/useAuth';
+import { useData } from '../../context/DataContext';
 import { Button, FormField, Input, useToast } from '../../components/common/UI';
 import ImageUploader from '../../components/common/ImageUploader';
 import RichTextEditor from '../../components/common/RichTextEditor';
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react';
 import styles from './EventReportForm.module.css';
 
-import { DEPARTMENTS } from '../../constants/departments';
+import { DEPARTMENTS as FALLBACK_DEPTS } from '../../constants/departments';
 
 const EVENT_TYPES = [
   'Workshop', 'Seminar', 'Guest Lecture', 'FDP', 'Conference', 
@@ -152,6 +153,8 @@ function FileUploadField({ label, value, onChange, accept, required, maxSize }) 
 
 export default function EventReportForm({ initial, onSave, onClose, saving, onPreviewChange }) {
   const { user } = useAuth();
+  const { departments: dbDepts } = useData();
+  const DEPARTMENTS = dbDepts?.length ? dbDepts : FALLBACK_DEPTS;
   const toast = useToast();
   
   const [expandedSections, setExpandedSections] = useState({
@@ -159,44 +162,55 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
     participants: false, coordinator: false, documents: false, budget: false, feedback: false, sponsorship: false
   });
 
-  const [form, setForm] = useState({
-    eventId: initial?.eventId || generateEventId(),
-    title: initial?.title || '',
-    department: initial?.department || user?.department || 'Computer Science',
-    collaborationDept: initial?.collaborationDept || '',
-    eventType: initial?.eventType || '',
-    description: initial?.description || '',
-    resourcePersons: initial?.resourcePersons || [],
-    fromDate: initial?.fromDate || '',
-    toDate: initial?.toDate || '',
-    mode: initial?.mode || 'Offline',
-    venue: initial?.venue || '',
-    address: initial?.address || '',
-    duration: initial?.duration || '',
-    registrationLink: initial?.registrationLink || '',
-    outcome: initial?.outcome || '',
-    participantTypes: initial?.participantTypes || [],
-    gradLevels: initial?.gradLevels || [],
-    studentYears: initial?.studentYears || [],
-    semesters: initial?.semesters || [],
-    totalRegistered: initial?.totalRegistered || '',
-    totalAttended: initial?.totalAttended || '',
-    coordinators: initial?.coordinators || [],
-    poster: initial?.poster || null,
-    geoPhotos: initial?.geoPhotos || [],
-    attendanceSheet: initial?.attendanceSheet || null,
-    registrationList: initial?.registrationList || null,
-    budgetLetter: initial?.budgetLetter || null,
-    approvedBudget: initial?.approvedBudget || '',
-    expenditure: initial?.expenditure || '',
-    feedbackLink: initial?.feedbackLink || '',
-    analysisReport: initial?.analysisReport || null,
-    sponsorOrg: initial?.sponsorOrg || '',
-    sponsorAmount: initial?.sponsorAmount || '',
-    ...initial
-  });
+  const [form, setForm] = useState(() => ({
+    eventId: generateEventId(),
+    title: '',
+    department: user?.department || 'Computer Science',
+    collaborationDept: '',
+    eventType: '',
+    description: '',
+    resourcePersons: [],
+    fromDate: '',
+    toDate: '',
+    mode: 'Offline',
+    venue: '',
+    address: '',
+    duration: '',
+    registrationLink: '',
+    outcome: '',
+    participantTypes: [],
+    gradLevels: [],
+    studentYears: [],
+    semesters: [],
+    totalRegistered: '',
+    totalAttended: '',
+    coordinators: [],
+    poster: null,
+    geoPhotos: [],
+    attendanceSheet: null,
+    registrationList: null,
+    budgetLetter: null,
+    approvedBudget: '',
+    expenditure: '',
+    feedbackLink: '',
+    analysisReport: null,
+    sponsorOrg: '',
+    sponsorAmount: '',
+    ...(initial || {}),
+  }));
 
-  const setField = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  const setField = (key, value) => {
+    setErrors([]);
+    setForm(prev => ({ ...prev, [key]: value }));
+  };
+
+  // Re-populate form when initial data loads (e.g. after DB fetch on edit)
+  const initialId = initial?._id || initial?.id;
+  useEffect(() => {
+    if (initialId) {
+      setForm(prev => ({ ...prev, ...initial }));
+    }
+  }, [initialId]);
 
   useEffect(() => {
     onPreviewChange?.({ ...form, type: 'Event' });
@@ -265,7 +279,51 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
     }));
   };
 
-  const canSubmit = form.title && form.department && form.eventType && form.fromDate && form.venue;
+  const [errors, setErrors] = useState([]);
+
+  const validate = (forSubmit = false) => {
+    const errs = [];
+    if (!form.title)      errs.push({ section: 'general', field: 'Event Title',  msg: 'Event Title is required' });
+    if (!form.department) errs.push({ section: 'general', field: 'Department',   msg: 'Department is required' });
+    if (!form.eventType)  errs.push({ section: 'general', field: 'Event Type',   msg: 'Event Type is required' });
+    if (!form.fromDate)   errs.push({ section: 'details', field: 'From Date',    msg: 'From Date is required' });
+    if (!form.venue)      errs.push({ section: 'details', field: 'Venue',        msg: 'Venue is required' });
+    if (forSubmit) {
+      form.resourcePersons.forEach((rp, i) => {
+        if (!rp.name) errs.push({ section: 'resource', field: `Resource Person #${i+1} Name`, msg: `Resource Person #${i+1}: Name is required` });
+      });
+      form.coordinators.forEach((c, i) => {
+        if (!c.name)    errs.push({ section: 'coordinator', field: `Coordinator #${i+1} Name`,    msg: `Coordinator #${i+1}: Name is required` });
+        if (!c.email)   errs.push({ section: 'coordinator', field: `Coordinator #${i+1} Email`,   msg: `Coordinator #${i+1}: Email is required` });
+        if (!c.contact) errs.push({ section: 'coordinator', field: `Coordinator #${i+1} Contact`, msg: `Coordinator #${i+1}: Contact number is required` });
+      });
+    }
+    return errs;
+  };
+
+  const handleSaveDraft = () => {
+    const errs = validate(false);
+    if (errs.length) {
+      setErrors(errs);
+      const firstSection = errs[0].section;
+      setExpandedSections(prev => ({ ...prev, [firstSection]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) });
+  };
+
+  const handleSubmit = () => {
+    const errs = validate(true);
+    if (errs.length) {
+      setErrors(errs);
+      const firstSection = errs[0].section;
+      setExpandedSections(prev => ({ ...prev, [firstSection]: true }));
+      return;
+    }
+    setErrors([]);
+    onSave({ ...form, status: 'Approved', submittedBy: (user?._id || user?.id) });
+  };
 
   return (
     <div className={styles.formRoot}>
@@ -440,12 +498,24 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
         </div>
       </Section>
 
+      {errors.length > 0 && (
+        <div className={styles.errorPanel}>
+          <div className={styles.errorPanelHeader}>
+            <AlertCircle size={16} />
+            <strong>Please fix the following before saving:</strong>
+          </div>
+          <ul className={styles.errorList}>
+            {errors.map((e, i) => <li key={i}>{e.msg}</li>)}
+          </ul>
+        </div>
+      )}
+
       <div className={styles.formButtons}>
         <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="secondary" icon={Save} loading={saving === 'draft'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) })}>
+        <Button variant="secondary" icon={Save} loading={saving === 'draft'} onClick={handleSaveDraft}>
           Save Draft
         </Button>
-        <Button icon={Send} loading={saving === 'publish'} disabled={!canSubmit} onClick={() => onSave({ ...form, status: 'Approved', submittedBy: (user?._id || user?.id) })}>
+        <Button icon={Send} loading={saving === 'publish'} onClick={handleSubmit}>
           Submit
         </Button>
       </div>

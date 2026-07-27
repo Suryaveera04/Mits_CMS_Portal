@@ -1,5 +1,6 @@
 // src/constants/departments.js
-// Matches the departments table in the database exactly
+// Static fallback — runtime list is loaded from DB via DataContext.departments
+// Only used as a last resort when context is unavailable.
 
 export const DEPARTMENTS = [
   { code: 'AIML',  name: 'Computer Science & Engineering (AIML)' },

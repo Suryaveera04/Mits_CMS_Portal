@@ -549,8 +549,9 @@ export default function ContentStudio() {
     switch (activeTab) {
       case 'Trending':
         return trending.filter(t => isAdmin || t.department === user?.department);
-      case 'Events': case 'MoUs': case 'News':
-        return events.filter(e => e.type === tabMeta.type);
+      case 'Events': return events.filter(e => e.type === 'Event');
+      case 'MoUs':   return events.filter(e => e.type === 'MoU');
+      case 'News':   return events.filter(e => e.type === 'News');
       case 'Achievements':
         return achievements.filter(a => isAdmin || a.department === user?.department);
       case 'Patents':
