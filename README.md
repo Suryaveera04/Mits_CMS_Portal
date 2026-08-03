@@ -21,7 +21,7 @@
 
 <br/>
 
-> **A full-stack, role-based Content Management System** built for MITS to manage faculty profiles, departmental events, MoUs, publications, patents, placements, and more — with structured approval workflows and a public-facing API for the college website.
+> **A full-stack, role-based Content Management System** built for MITS to manage faculty profiles, departmental events, MoUs, publications, patents, placements, and more — with structured approval workflows and a public-facing REST API for the college website.
 
 <br/>
 
@@ -53,7 +53,7 @@
 <tr>
 <td width="50%">
 
-### 👨‍🏫 Faculty
+### 👨🏫 Faculty
 - 📝 Rich profile builder with 15+ sections
 - 📚 Manage publications, patents, projects
 - 🏆 Log achievements and awards
@@ -143,11 +143,11 @@
 
 ## 👥 User Roles
 
-| Role | Access Level | Login Credential |
-|------|-------------|-----------------|
-| 🛡️ **Admin** | Full system access — all departments, all content, department management | `admin@mits.ac.in` |
-| 🏛️ **HOD** | Department-scoped — approvals, faculty list, trending, own profile | `<hod-email>@mits.ac.in` |
-| 👨‍🏫 **Faculty** | Own profile + submissions — create, edit, track status | `<faculty-email>@mits.edu` |
+| Role | Access Level |
+|------|-------------|
+| 🛡️ **Admin** | Full system access — all departments, all content, department management |
+| 🏛️ **HOD** | Department-scoped — approvals, faculty list, trending, own profile |
+| 👨🏫 **Faculty** | Own profile + submissions — create, edit, track status |
 
 ### 🔄 Approval Workflow
 
@@ -212,15 +212,15 @@ MITS-CMS-Portal/
 │   │   └── Dashboard.jsx            # Role-aware home redirect
 │   │
 │   ├── 📂 services/
-│   │   └── api.js                   # All API calls (20+ endpoints)
+│   │   └── api.js                   # All API calls (40+ endpoints)
 │   │
 │   └── 📂 components/
 │       ├── Layout/                  # App shell + nav
 │       └── common/                  # Avatar, ImageUploader, RichTextEditor, UI
 │
 ├── 📂 backend/                      # PHP Backend
-│   ├── config.php                   # DB config (auto-detects env)
-│   ├── login.php                    # Email/username auth
+│   ├── config.php                   # DB config (auto-detects environment)
+│   ├── login.php                    # Email/username auth with JWT
 │   ├── jwt_utils.php                # JWT generate/verify (30-min expiry)
 │   ├── auth_middleware.php          # RBAC + department isolation
 │   │
@@ -232,8 +232,7 @@ MITS-CMS-Portal/
 │   │   ├── placements.php
 │   │   ├── projects.php
 │   │   ├── achievements.php
-│   │   ├── event_detail.php
-│   │   └── ... (detail endpoints)
+│   │   └── *_detail.php             # Detail endpoints per content type
 │   │
 │   ├── get_*.php                    # Authenticated GET endpoints
 │   ├── save_*.php                   # Authenticated POST/PUT endpoints
@@ -241,10 +240,10 @@ MITS-CMS-Portal/
 │   └── upload_avatar.php            # Binary avatar storage
 │
 ├── 📂 backend/migrations/
-│   └── 001_dynamic_departments.sql  # DB migration
+│   └── 001_dynamic_departments.sql  # DB migration script
 │
-├── .env.production                  # Production API URL
 ├── .env.example                     # Environment template
+├── .env.production                  # Production API URL (not committed)
 ├── vite.config.js
 └── package.json
 ```
@@ -287,7 +286,7 @@ The database `mits_cms` contains **44 tables** across 4 categories:
 | `submissions` | Approval workflow queue |
 | `trending` | Trending content |
 
-### 👨‍🏫 Faculty Profile Tables (15 sections)
+### 👨🏫 Faculty Profile Tables (15 sections)
 | Table | Description |
 |-------|-------------|
 | `faculty_education` | Education history |
@@ -329,9 +328,13 @@ Base URL: `https://aicampus.mits.ac.in/mits-cms/backend/public_api/`
 | `placements.php` | GET | `?dept=cse` | Get placement records |
 | `projects.php` | GET | `?dept=cse` | Get student projects |
 | `achievements.php` | GET | `?dept=cse` | Get achievements |
-| `event_detail.php` | GET | `?id=30` | Full event details + gallery |
-| `mou_detail.php` | GET | `?id=5` | Full MoU details + images |
-| `publication_detail.php` | GET | `?id=12` | Full publication details |
+| `event_detail.php` | GET | `?id=<id>` | Full event details + gallery |
+| `mou_detail.php` | GET | `?id=<id>` | Full MoU details + images |
+| `publication_detail.php` | GET | `?id=<id>` | Full publication details |
+| `patent_detail.php` | GET | `?id=<id>` | Full patent details |
+| `placement_detail.php` | GET | `?id=<id>` | Full placement details |
+| `project_detail.php` | GET | `?id=<id>` | Full project details |
+| `achievement_detail.php` | GET | `?id=<id>` | Full achievement details |
 
 #### Department Key Mapping
 | URL Key | CMS Code | Department |
@@ -400,33 +403,27 @@ npm install
 
 ### 3️⃣ Set Up the Database
 
-1. Open phpMyAdmin at `http://localhost/phpmyadmin`
-2. Create a database named `mits_cms`
-3. Import the SQL dump or run the migration:
+1. Open phpMyAdmin and create a database named `mits_cms`
+2. Import the migration script:
 
 ```bash
-# Import via phpMyAdmin or MySQL CLI
-mysql -u root mits_cms < backend/migrations/001_dynamic_departments.sql
+mysql -u <your_db_user> mits_cms < backend/migrations/001_dynamic_departments.sql
 ```
 
 ### 4️⃣ Configure Environment
 
 ```bash
-# Copy example env
 cp .env.example .env.local
 ```
 
 Edit `.env.local`:
 ```env
-VITE_API_BASE_URL=http://localhost/mits-cms/backend
+VITE_API_BASE_URL=http://localhost/<your-project-folder>/backend
 ```
 
 ### 5️⃣ Deploy Backend
 
-Copy the `backend/` folder to your Apache htdocs:
-```
-C:\xampp\htdocs\mits-cms\backend\
-```
+Copy the `backend/` folder into your Apache web root under your project folder.
 
 ### 6️⃣ Run Development Server
 
@@ -434,15 +431,13 @@ C:\xampp\htdocs\mits-cms\backend\
 npm run dev
 ```
 
-Open `http://localhost:5173`
-
 ### 7️⃣ Build for Production
 
 ```bash
 npm run build
 ```
 
-Copy `dist/` contents to `C:\xampp\htdocs\mits-cms\`
+Copy the `dist/` contents into your Apache web root project folder.
 
 ---
 
@@ -452,56 +447,34 @@ Copy `dist/` contents to `C:\xampp\htdocs\mits-cms\`
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `VITE_API_BASE_URL` | Backend API base URL | `https://aicampus.mits.ac.in/mits-cms/backend` |
+| `VITE_API_BASE_URL` | Backend API base URL | `https://your-domain.com/mits-cms/backend` |
 | `VITE_ENABLE_MOCK_LOGIN` | Enable mock login for dev | `false` |
 
 ### Backend Config (`backend/config.php`)
 
-The backend auto-detects the environment based on `HTTP_HOST`:
+The backend auto-detects the environment based on `HTTP_HOST` and connects to the appropriate database. Copy `.env.example` to understand the required variables and configure `config.php` with your own database credentials — **never commit real credentials to version control**.
 
-```php
-// Local development  → localhost MySQL, root, no password
-// College server     → localhost MySQL, root, no password (117.250.201.144 / aicampus.mits.ac.in)
-// InfinityFree       → sql205.infinityfree.com (kept as fallback reference)
-```
+### CORS
 
-### CORS Allowed Origins
-
-```php
-'https://aicampus.mits.ac.in'
-'https://www.mits.ac.in'
-'https://mits-cms.freedev.app'
-'http://localhost:5173'
-'http://117.250.201.144'
-```
+Update the `$allowedOrigins` array in `backend/config.php` and `backend/public_api/cors.php` to include your frontend domain.
 
 ---
 
 ## 🌍 Deployment
 
-### College Server (Primary — XAMPP)
+### Production Server (Apache + MySQL)
 
-```
-Server:   aicampus.mits.ac.in
-IP:       117.250.201.144
-Path:     C:\xampp\htdocs\mits-cms\
-DB:       localhost / mits_cms / root / (no password)
-```
-
-**Deploy steps:**
 1. Run `npm run build`
-2. Copy `dist/` → `C:\xampp\htdocs\mits-cms\`
-3. Copy `backend/` → `C:\xampp\htdocs\mits-cms\backend\`
+2. Upload `dist/` contents to your web root project folder
+3. Upload `backend/` to the same project folder
+4. Update `backend/config.php` with your production DB credentials
+5. Update `.env.production` with your production API base URL and rebuild
 
-### InfinityFree (Backup Reference)
-
-```
-Host:     sql205.infinityfree.com
-DB:       if0_42135264_mits_cms
-User:     if0_42135264
-```
-
-> ⚠️ InfinityFree has AES bot-protection that intercepts direct API calls. Use the college server as primary.
+### Requirements
+- Apache with `mod_rewrite` enabled
+- PHP 8.2+
+- MySQL 8.0+
+- HTTPS recommended for production
 
 ---
 
@@ -514,20 +487,10 @@ User:     if0_42135264
 | **Role-Based Access** | `requireRole()` middleware on every endpoint |
 | **Department Isolation** | HOD/Faculty can only access own department data |
 | **SQL Injection** | PDO prepared statements throughout |
-| **Password Storage** | Plain text (legacy) + `password_verify()` for bcrypt |
 | **CORS** | Whitelist-based origin validation |
 | **Authorization Header** | Apache rewrite fallback for hosts that strip headers |
 
-### 🔑 Default Credentials
-
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | `admin@mits.ac.in` | `Mits@123` |
-| HOD (CSE) | `csehod@mits.ac.in` | `Mits@123` |
-| HOD (AIML) | `drpadmas@mits.ac.in` | `Mits@123` |
-| Faculty | `surya@mits.edu` | `Mits@123` |
-
-> ⚠️ Change all default passwords before going live in production.
+> ⚠️ **Important:** Change all default credentials immediately after first deployment. Never commit `.env.production` or `config.php` with real credentials to version control.
 
 ---
 
