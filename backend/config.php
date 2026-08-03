@@ -58,19 +58,30 @@ if (!defined('SKIP_JSON_HEADER')) {
 */
 
 $isLocal = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1', 'localhost:5173']);
+$isCollege = ($_SERVER['HTTP_HOST'] ?? '') === '117.250.201.144';
 
 if ($isLocal) {
-    // ── Local Apache + MySQL ──────────────────────────────────────────────
+    // ── Local Dev ─────────────────────────────────────────────────────────
     $host     = 'localhost';
-    $dbname   = 'mits_cms';          // your local DB name
-    $username = 'root';              // your local MySQL username
-    $password = '';                  // your local MySQL password (blank for XAMPP/WAMP default)
+    $dbname   = 'mits_cms';
+    $username = 'root';
+    $password = '';
+} elseif ($isCollege) {
+    // ── College Server ────────────────────────────────────────────────────
+    $host     = 'localhost';
+    $dbname   = 'mits_cms';
+    $username = 'root';
+    $password = '';
 } else {
-    // ── Production (InfinityFree) ─────────────────────────────────────────
-    $host     = 'sql205.infinityfree.com';
-    $dbname   = 'if0_42135264_mits_cms';
-    $username = 'if0_42135264';
-    $password = 'Suryamsv04';
+    // ── Production (InfinityFree) — kept for reference ────────────────────
+    // $host     = 'sql205.infinityfree.com';
+    // $dbname   = 'if0_42135264_mits_cms';
+    // $username = 'if0_42135264';
+    // $password = 'Suryamsv04';
+    $host     = 'localhost';
+    $dbname   = 'mits_cms';
+    $username = 'root';
+    $password = '';
 }
 
 /*
