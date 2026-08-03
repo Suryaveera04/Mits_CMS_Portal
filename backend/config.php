@@ -3,7 +3,8 @@
 // Dynamically detect BASE_URL so avatar URLs are never hardcoded to localhost
 $_protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $_host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
-define('BASE_URL', $_protocol . '://' . $_host . '/backend');
+$_subpath  = strpos($_SERVER['SCRIPT_NAME'] ?? '', '/mits-cms/') !== false ? '/mits-cms' : '';
+define('BASE_URL', $_protocol . '://' . $_host . $_subpath . '/backend');
 
 /*
 |--------------------------------------------------------------------------
