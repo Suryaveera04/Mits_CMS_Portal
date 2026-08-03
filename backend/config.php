@@ -12,6 +12,7 @@ define('BASE_URL', $_protocol . '://' . $_host . '/backend');
 */
 
 $allowedOrigins = [
+    'https://aicampus.mits.ac.in',
     'https://mits-cms-portal.netlify.app',
     'https://mits-cms.freedev.app',
     'http://localhost:5173',
@@ -58,7 +59,7 @@ if (!defined('SKIP_JSON_HEADER')) {
 */
 
 $isLocal = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1', 'localhost:5173']);
-$isCollege = ($_SERVER['HTTP_HOST'] ?? '') === '117.250.201.144';
+$isCollege = in_array($_SERVER['HTTP_HOST'] ?? '', ['117.250.201.144', 'aicampus.mits.ac.in']);
 
 if ($isLocal) {
     // ── Local Dev ─────────────────────────────────────────────────────────
