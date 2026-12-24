@@ -10,6 +10,7 @@ import {
   GraduationCap, BookOpen, Award, Plus,
 } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
+import { matchDepartment } from '../../constants/departments';
 import styles from './AdminDashboard.module.css';
 
 /* ── helpers ── */
@@ -229,7 +230,7 @@ export default function AdminDashboard() {
   /* ── filtered users ── */
   const filteredUsers = useMemo(() => faculty.filter(f =>
     (!userSearch   || f.name.toLowerCase().includes(userSearch.toLowerCase()) || f.email?.toLowerCase().includes(userSearch.toLowerCase())) &&
-    (!deptFilter   || f.department === deptFilter) &&
+    (!deptFilter   || matchDepartment(f.department, deptFilter)) &&
     (!roleFilter   || f.role === roleFilter)
   ), [faculty, userSearch, deptFilter, roleFilter]);
 
@@ -243,10 +244,10 @@ export default function AdminDashboard() {
   /* ── dept stats (use DB departments list) ── */
   const deptStats = useMemo(() => departments.map(dept => ({
     dept: dept.name,
-    faculty:     faculty.filter(f => f.department === dept.code || f.department === dept.name).length,
-    submissions: submissions.filter(s => s.department === dept.code || s.department === dept.name).length,
-    pending:     submissions.filter(s => (s.department === dept.code || s.department === dept.name) && s.status === 'Pending').length,
-    approved:    submissions.filter(s => (s.department === dept.code || s.department === dept.name) && s.status === 'Approved').length,
+    faculty:     faculty.filter(f => matchDepartment(f.department, dept.code) || matchDepartment(f.department, dept.name)).length,
+    submissions: submissions.filter(s => matchDepartment(s.department, dept.code) || matchDepartment(s.department, dept.name)).length,
+    pending:     submissions.filter(s => (matchDepartment(s.department, dept.code) || matchDepartment(s.department, dept.name)) && s.status === 'Pending').length,
+    approved:    submissions.filter(s => (matchDepartment(s.department, dept.code) || matchDepartment(s.department, dept.name)) && s.status === 'Approved').length,
   })), [departments, faculty, submissions]);
 
   /* ── dept actions ── */
@@ -263,8 +264,13 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteDept = async (id) => {
-    await removeDepartment(id);
-    setDeleteDept(null);
+    try {
+      await removeDepartment(id);
+      setDeleteDept(null);
+      toast('Department deleted successfully', 'success');
+    } catch (e) {
+      alert(e.message || 'Failed to delete department');
+    }
   };
 
   /* ── user actions ── */
@@ -357,8 +363,8 @@ export default function AdminDashboard() {
                       <td className={styles.tdIndex}>{i + 1}</td>
                       <td><strong>{d.code}</strong></td>
                       <td>{d.name}</td>
-                      <td>{faculty.filter(f => f.department === d.code || f.department === d.name).length}</td>
-                      <td>{submissions.filter(s => s.department === d.code || s.department === d.name).length}</td>
+                      <td>{faculty.filter(f => matchDepartment(f.department, d.code) || matchDepartment(f.department, d.name)).length}</td>
+                      <td>{submissions.filter(s => matchDepartment(s.department, d.code) || matchDepartment(s.department, d.name)).length}</td>
                       <td>
                         <button className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
                           onClick={() => setDeleteDept(d)} title="Delete Department">

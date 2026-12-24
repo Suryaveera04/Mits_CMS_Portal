@@ -1,4 +1,5 @@
 <?php
+define('SKIP_JSON_HEADER', true);
 require_once 'config.php';
 
 // get_content_image.php — serves BLOB images from content tables

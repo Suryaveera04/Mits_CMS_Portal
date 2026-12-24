@@ -64,6 +64,7 @@ try {
         $ev['collaborationDept']= $ev['collaboration_dept'];
         $ev['fromDate']         = $ev['from_date'];
         $ev['toDate']           = $ev['to_date'];
+        $ev['date']             = $ev['from_date'] ?? substr($ev['created_at'] ?? '', 0, 10);
         $ev['registrationLink'] = $ev['registration_link'];
         $ev['participantTypes'] = $ev['participant_types'];
         $ev['gradLevels']       = $ev['grad_levels'];

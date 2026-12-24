@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
 import styles from './HODDashboard.module.css';
-import { DEPARTMENTS } from '../../constants/departments';
+import { DEPARTMENTS, matchDepartment } from '../../constants/departments';
 
 const DEPT_INFO = {
   overview: 'committed to excellence in education, research, and innovation — preparing students for successful careers in the rapidly evolving field of technology.',
@@ -46,20 +46,24 @@ function SectionHead({ icon: Icon, title, sub }) {
 }
 
 function ContentCard({ item, fallbackIcon: FallbackIcon }) {
+  const thumbImg = item.images?.[0]?.url || item.poster || item.coverImage ||
+    item.signingImages?.[0]?.url || item.geoPhotos?.[0]?.url;
+  const dateStr = item.date || item.fromDate || item.from_date || item.startDate || item.start_date || '';
+
   return (
     <div className={styles.contentCard}>
       <div className={styles.contentThumb}>
-        {item.images?.[0]?.url
-          ? <img src={item.images[0].url} alt={item.title} />
+        {thumbImg
+          ? <img src={thumbImg} alt={item.title || item.partnerOrg || ''} />
           : <div className={styles.contentThumbFallback}><FallbackIcon size={26} color="#94a3b8" /></div>
         }
       </div>
       <div className={styles.contentBody}>
-        <h4 className={styles.contentTitle}>{item.title}</h4>
+        <h4 className={styles.contentTitle}>{item.title || item.partnerOrg || item.name || 'Untitled'}</h4>
         <div className={styles.contentMeta}>
           <Calendar size={12} />
-          <span>{item.date}</span>
-          <Badge status={item.status}>{item.status}</Badge>
+          <span>{dateStr}</span>
+          <Badge status={item.status || item.approvalStatus || 'Published'}>{item.status || item.approvalStatus || 'Published'}</Badge>
         </div>
       </div>
     </div>
@@ -68,15 +72,15 @@ function ContentCard({ item, fallbackIcon: FallbackIcon }) {
 
 export default function HODDashboard() {
   const { user } = useAuth();
-  const deptMeta = DEPARTMENTS.find(d => d.code === user?.department);
+  const deptMeta = DEPARTMENTS.find(d => matchDepartment(d.code, user?.department) || matchDepartment(d.name, user?.department));
   const DEPT = {
     name: deptMeta?.name || user?.department || 'Department',
     ...DEPT_INFO,
     overview: `The ${deptMeta?.name || user?.department || 'Department'} at MITS is ${DEPT_INFO.overview}`,
   };
-  const { submissions, getPublicEvents, getPublicTrending, getPublicFaculty } = useData();
+  const { submissions, getPublicEvents, getPublicTrending, getPublicFaculty, getSubmissionsByDepartment } = useData();
 
-  const deptSubs    = submissions.filter(s => s.department === user?.department);
+  const deptSubs    = getSubmissionsByDepartment(user?.department);
   const pending     = deptSubs.filter(s => s.status === 'Pending').length;
   const approved    = deptSubs.filter(s => s.status === 'Approved').length;
   const rejected    = deptSubs.filter(s => s.status === 'Rejected').length;
@@ -89,10 +93,14 @@ export default function HODDashboard() {
     .slice(0, 6);
 
   const publicEvents = getPublicEvents(user?.department);
-  const newsItems    = publicEvents.filter(e => e.type === 'News').sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 4);
-  const eventItems   = publicEvents.filter(e => e.type === 'Event').sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 4);
-  const mouItems     = publicEvents.filter(e => e.type === 'MoU').sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
-  const activeMoUs   = mouItems.length;
+  const allNewsItems  = publicEvents.filter(e => e.type === 'News');
+  const allEventItems = publicEvents.filter(e => e.type === 'Event');
+  const allMouItems   = publicEvents.filter(e => e.type === 'MoU');
+
+  const newsItems    = [...allNewsItems].sort((a, b) => new Date(b.date || b.fromDate || 0) - new Date(a.date || a.fromDate || 0)).slice(0, 8);
+  const eventItems   = [...allEventItems].sort((a, b) => new Date(b.date || b.fromDate || 0) - new Date(a.date || a.fromDate || 0)).slice(0, 8);
+  const mouItems     = [...allMouItems].sort((a, b) => new Date(b.date || b.startDate || 0) - new Date(a.date || a.startDate || 0)).slice(0, 6);
+  const activeMoUs   = allMouItems.length;
 
   const deptFaculty = getPublicFaculty(user?.department)
     .sort((a, b) => {
@@ -102,10 +110,10 @@ export default function HODDashboard() {
     });
 
   const STATS = [
-    { icon: Users,         label: 'Total Faculty',   value: deptFaculty.length || '—', color: '#7C3AED', bg: '#F5F3FF' },
-    { icon: GraduationCap, label: 'Total Students',  value: DEPT.totalStudents,  color: '#0369A1', bg: '#E0F2FE' },
-    { icon: BookOpen,      label: 'Events Published', value: eventItems.length,  color: '#D97706', bg: '#FFFBEB' },
-    { icon: Award,         label: 'Active MoUs',      value: activeMoUs,         color: '#059669', bg: '#ECFDF5' },
+    { icon: Users,         label: 'Total Faculty',    value: deptFaculty.length || '—', color: '#7C3AED', bg: '#F5F3FF' },
+    { icon: GraduationCap, label: 'Total Students',   value: DEPT.totalStudents,  color: '#0369A1', bg: '#E0F2FE' },
+    { icon: BookOpen,      label: 'Events Published', value: allEventItems.length, color: '#D97706', bg: '#FFFBEB' },
+    { icon: Award,         label: 'Active MoUs',      value: allMouItems.length,   color: '#059669', bg: '#ECFDF5' },
   ];
 
   return (

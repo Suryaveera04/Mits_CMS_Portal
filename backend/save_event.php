@@ -40,7 +40,7 @@ try {
         'title'             => $data['title'],
         'department'        => $department,
         'department_id'     => $department_id,
-        'collaboration_dept'=> $data['collaborationDept'] ?? null,
+        'collaboration_dept'=> !empty($data['collaborationDept']) ? trim($data['collaborationDept']) : null,
         'event_type'        => $eventType,
         'description'       => $data['description']      ?? null,
         'from_date'         => $data['fromDate'],
@@ -103,7 +103,7 @@ try {
     // We strip the header and store raw binary in MEDIUMBLOB
 
     $saveImage = function($base64Url, $type) use ($pdo, $eventDbId) {
-        if (empty($base64Url) || !str_contains($base64Url, ',')) return;
+        if (empty($base64Url) || !is_string($base64Url) || !str_contains($base64Url, ',')) return;
         [$meta, $b64] = explode(',', $base64Url, 2);
         preg_match('/data:([^;]+);base64/', $meta, $m);
         $mime   = $m[1] ?? 'image/jpeg';
@@ -113,15 +113,56 @@ try {
             ->execute([$eventDbId, $type, $binary, $mime]);
     };
 
-    // Delete old images of each type before re-inserting
-    if (isset($data['poster'])) {
-        $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'poster'")->execute([$eventDbId]);
-        $saveImage($data['poster'], 'poster');
+    // ── Poster ──
+    if (array_key_exists('poster', $data)) {
+        $posterVal = $data['poster'];
+        if (is_string($posterVal) && str_starts_with($posterVal, 'data:image')) {
+            // New image uploaded as base64 data URL
+            $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'poster'")->execute([$eventDbId]);
+            $saveImage($posterVal, 'poster');
+        } elseif (empty($posterVal)) {
+            // User explicitly cleared the poster
+            $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'poster'")->execute([$eventDbId]);
+        }
+        // If $posterVal is an existing URL (e.g. contains 'get_content_image.php'), KEEP IT UNTOUCHED!
     }
-    if (isset($data['geoPhotos'])) {
-        $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'geo_photo'")->execute([$eventDbId]);
+
+    // ── Geo-tagged Photos ──
+    if (array_key_exists('geoPhotos', $data) && is_array($data['geoPhotos'])) {
+        $keptIds   = [];
+        $newPhotos = [];
+
         foreach ($data['geoPhotos'] as $photo) {
-            $saveImage($photo['url'] ?? $photo, 'geo_photo');
+            $url     = is_array($photo) ? ($photo['url'] ?? '') : (is_string($photo) ? $photo : '');
+            $photoId = is_array($photo) ? ($photo['id'] ?? '') : '';
+
+            if (is_string($url) && str_starts_with($url, 'data:image')) {
+                $newPhotos[] = $url;
+            } elseif (!empty($url)) {
+                $dbId = 0;
+                if (preg_match('/[&?]id=(\d+)/', $url, $m)) {
+                    $dbId = (int)$m[1];
+                } elseif (is_string($photoId) && preg_match('/^geo(\d+)$/', $photoId, $m)) {
+                    $dbId = (int)$m[1];
+                } elseif (is_numeric($photoId)) {
+                    $dbId = (int)$photoId;
+                }
+                if ($dbId > 0) {
+                    $keptIds[] = $dbId;
+                }
+            }
+        }
+
+        if (!empty($keptIds)) {
+            $inClause = implode(',', array_fill(0, count($keptIds), '?'));
+            $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'geo_photo' AND id NOT IN ($inClause)")
+                ->execute([$eventDbId, ...$keptIds]);
+        } elseif (count($newPhotos) > 0 || count($data['geoPhotos']) === 0) {
+            $pdo->prepare("DELETE FROM event_images WHERE event_id = ? AND image_type = 'geo_photo'")->execute([$eventDbId]);
+        }
+
+        foreach ($newPhotos as $photoUrl) {
+            $saveImage($photoUrl, 'geo_photo');
         }
     }
 

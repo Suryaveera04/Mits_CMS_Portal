@@ -1,0 +1,43 @@
+DirectoryIndex dist/index.html index.html
+
+# Block direct web access to source/config/dev files when full repo is on server
+<FilesMatch "^(\.env.*|\.gitignore|package(-lock)?\.json|vite\.config\.js|eslint\.config\.js|netlify\.toml|.*\.md|dev_output\.txt|research_areas\.json|phd_.*\.html)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /mits-cms/
+
+  # Block access to dev/source directories
+  RewriteRule ^(src|node_modules|tests|public|\.git)(/|$) - [F,L]
+
+  # Let backend API endpoints handle their own requests
+  RewriteRule ^backend(/|$) - [L]
+
+  # Allow direct requests into dist/
+  RewriteRule ^dist(/|$) - [L]
+
+  # Serve built dist/index.html for /mits-cms/ and /mits-cms/index.html
+  RewriteRule ^(index\.html)?$ dist/index.html [END]
+
+  # Route built static assets from dist/
+  RewriteRule ^(assets/.*|images/.*|favicon\.svg|icons\.svg|blank\.html)$ dist/$1 [END]
+
+  # If the requested resource is another existing file or directory, serve it
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Otherwise, route all React Router SPA paths to dist/index.html
+  RewriteRule ^ dist/index.html [END]
+</IfModule>
+
+# Prevent aggressive browser caching of index.html
+<Files "index.html">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </IfModule>
+</Files>

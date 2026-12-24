@@ -525,7 +525,7 @@ export default function ContentEditor() {
       const saveData = {
         ...data,
         status: finalStatus,
-        department: data.department || user?.department,
+        department: user?.role === 'ADMIN' ? (data.department || user?.department) : (user?.department || data.department),
         submittedBy: data.submittedBy || user?._id || user?.id,
       };
 

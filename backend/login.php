@@ -20,7 +20,6 @@ if (empty($email) || empty($password) || empty($role)) {
 switch ($role) {
     case 'admin':   $table = 'admin_login';   break;
     case 'hod':     $table = 'hod_login';     break;
-    case 'faculty': $table = 'faculty_login'; break;
     default:
         echo json_encode(['success' => false, 'message' => 'Invalid role']);
         exit;
@@ -55,6 +54,65 @@ $user['_id']  = $user['id'];
 $user['name'] = $user['faculty_name'] ?? $user['name'] ?? $user['username'];
 $user['department']    = $user['department']    ?? null;
 $user['department_id'] = $user['department_id'] ?? null;
+
+if ($role === 'hod') {
+    $deptCode = trim($user['department'] ?? '');
+    $deptId = intval($user['department_id'] ?? 0);
+
+    // Resolve from departments table
+    $deptRow = null;
+    if ($deptId > 0) {
+        $dStmt = $pdo->prepare("SELECT id, code, name FROM departments WHERE id = ? LIMIT 1");
+        $dStmt->execute([$deptId]);
+        $deptRow = $dStmt->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!$deptRow && !empty($deptCode)) {
+        $dStmt = $pdo->prepare("SELECT id, code, name FROM departments WHERE code = ? OR name = ? OR LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1");
+        $dStmt->execute([$deptCode, $deptCode, $deptCode, $deptCode]);
+        $deptRow = $dStmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    // Auto-seed missing department into departments table
+    if (!$deptRow && !empty($deptCode)) {
+        $deptNames = [
+            'MCA'   => 'Master of Computer Applications',
+            'MBA'   => 'Master of Business Administration',
+            'CSE'   => 'Computer Science & Engineering',
+            'CIVIL' => 'Civil Engineering',
+            'EEE'   => 'Electrical & Electronics Engineering',
+            'ECE'   => 'Electronics & Communication Engineering',
+            'MECH'  => 'Mechanical Engineering',
+            'AI'    => 'Computer Science & Engineering (AI)',
+            'AIML'  => 'Computer Science & Engineering (AIML)',
+            'DS'    => 'Computer Science & Engineering (Data Science)',
+            'CS'    => 'Computer Science & Engineering (Cyber Security)',
+            'BSH'       => 'Basic Sciences & Humanities',
+            'CST'       => 'Computer Science & Technology',
+            'PHYSICS'   => 'Physics',
+            'MATHS'     => 'Mathematics',
+            'CHEMISTRY' => 'Chemistry',
+        ];
+        $upperCode = strtoupper($deptCode);
+        $dName = $deptNames[$upperCode] ?? $deptCode;
+        try {
+            $ins = $pdo->prepare("INSERT INTO departments (code, name) VALUES (?, ?)");
+            $ins->execute([$upperCode, $dName]);
+            $deptRow = ['id' => $pdo->lastInsertId(), 'code' => $upperCode, 'name' => $dName];
+        } catch (\Exception $e) {}
+    }
+
+    if ($deptRow) {
+        $user['department_id']   = intval($deptRow['id']);
+        $user['department']      = $deptRow['code'];
+        $user['department_name'] = $deptRow['name'];
+
+        // Auto-heal hod_login in MySQL permanently
+        try {
+            $pdo->prepare("UPDATE hod_login SET department_id = ?, department = ? WHERE id = ?")
+                ->execute([$deptRow['id'], $deptRow['code'], $user['id']]);
+        } catch (\Exception $e) {}
+    }
+}
 
 $hasAvatar = !empty($user['avatar']);
 unset($user['avatar']);

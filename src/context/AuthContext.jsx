@@ -2,138 +2,181 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AuthContext } from './useAuth';
 
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;  // 30 minutes idle
-const WARNING_BEFORE_MS  = 30 * 1000;        // show warning 30s before logout
+// Configurable session timeout (defaults to 30 minutes idle, warning 30s before logout)
+const SESSION_TIMEOUT_MS =
+  (Number(import.meta.env.VITE_SESSION_TIMEOUT_MINUTES) || 30) * 60 * 1000;
+const WARNING_BEFORE_MS = 30 * 1000; // 30 seconds
 
 export function AuthProvider({ children }) {
-  const [user,        setUser]        = useState(null);
-  const [loading,     setLoading]     = useState(true);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [showWarning, setShowWarning] = useState(false);
-  const [countdown,   setCountdown]   = useState(30);
+  const [countdown, setCountdown] = useState(30);
 
-  const idleTimer    = useRef(null);
-  const warnTimer    = useRef(null);
-  const countdownRef = useRef(null);
+  const lastActivityRef = useRef(Date.now());
+  const showWarningRef = useRef(false);
+
+  // Keep ref synchronized with state to avoid race conditions in event listeners
+  useEffect(() => {
+    showWarningRef.current = showWarning;
+  }, [showWarning]);
 
   // ── logout ────────────────────────────────────────────────────────────────
   const logout = useCallback(() => {
-    clearTimeout(idleTimer.current);
-    clearTimeout(warnTimer.current);
-    clearInterval(countdownRef.current);
     setShowWarning(false);
+    showWarningRef.current = false;
     setUser(null);
     localStorage.removeItem('user');
     localStorage.removeItem('token');
     localStorage.removeItem('lastActivity');
   }, []);
 
-  // ── reset idle timer on any user activity ─────────────────────────────────
-  const resetTimer = useCallback(() => {
-    if (!localStorage.getItem('token')) return;
-
-    clearTimeout(idleTimer.current);
-    clearTimeout(warnTimer.current);
-    clearInterval(countdownRef.current);
-    setShowWarning(false);
-    localStorage.setItem('lastActivity', Date.now().toString());
-
-    // Show warning 30s before timeout
-    warnTimer.current = setTimeout(() => {
-      setShowWarning(true);
-      setCountdown(30);
-      countdownRef.current = setInterval(() => {
-        setCountdown(prev => {
-          if (prev <= 1) {
-            clearInterval(countdownRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }, SESSION_TIMEOUT_MS - WARNING_BEFORE_MS);
-
-    // Hard logout after full timeout
-    idleTimer.current = setTimeout(() => {
-      logout();
-    }, SESSION_TIMEOUT_MS);
-  }, [logout]);
-
-  // ── continue session ──────────────────────────────────────────────────────
+  // ── continue session (explicitly user clicked "Stay logged in") ────────────
   const continueSession = useCallback(() => {
     setShowWarning(false);
-    clearInterval(countdownRef.current);
-    resetTimer();
-  }, [resetTimer]);
+    showWarningRef.current = false;
+    const now = Date.now();
+    lastActivityRef.current = now;
+    localStorage.setItem('lastActivity', now.toString());
+  }, []);
+
+  // ── record user activity (throttled) ──────────────────────────────────────
+  const recordActivity = useCallback(() => {
+    // If the warning modal is active, passive events should NOT auto-dismiss it
+    if (showWarningRef.current) return;
+
+    const storedUser = localStorage.getItem('user');
+    if (!storedUser) return;
+
+    const now = Date.now();
+    const storedLast = parseInt(localStorage.getItem('lastActivity') || '0', 10);
+
+    // If session already expired, immediately logout
+    if (storedLast && now - storedLast >= SESSION_TIMEOUT_MS) {
+      logout();
+      return;
+    }
+
+    // Throttle activity updates to once every 3 seconds to avoid CPU/storage thrashing
+    if (now - lastActivityRef.current < 3000) return;
+
+    lastActivityRef.current = now;
+    localStorage.setItem('lastActivity', now.toString());
+  }, [logout]);
 
   // ── mount: restore session, check if already expired ─────────────────────
   useEffect(() => {
-    const storedUser     = localStorage.getItem('user');
-    const lastActivity   = localStorage.getItem('lastActivity');
-    const token          = localStorage.getItem('token');
+    const storedUser = localStorage.getItem('user');
+    const lastActivity = localStorage.getItem('lastActivity');
 
-    if (storedUser && token) {
-      const elapsed = lastActivity ? Date.now() - parseInt(lastActivity, 10) : SESSION_TIMEOUT_MS + 1;
+    if (storedUser) {
+      const now = Date.now();
+      const elapsed = lastActivity ? now - parseInt(lastActivity, 10) : SESSION_TIMEOUT_MS + 1;
+
       if (elapsed >= SESSION_TIMEOUT_MS) {
-        // Session already expired while tab was closed
+        // Session already expired while browser was closed
         localStorage.removeItem('user');
         localStorage.removeItem('token');
         localStorage.removeItem('lastActivity');
       } else {
-        setUser(JSON.parse(storedUser));
-        // Restart timer with remaining time
-        const remaining = SESSION_TIMEOUT_MS - elapsed;
-        const warnAt    = remaining - WARNING_BEFORE_MS;
-
-        if (warnAt > 0) {
-          warnTimer.current = setTimeout(() => {
-            setShowWarning(true);
-            setCountdown(30);
-            countdownRef.current = setInterval(() => {
-              setCountdown(prev => {
-                if (prev <= 1) { clearInterval(countdownRef.current); return 0; }
-                return prev - 1;
-              });
-            }, 1000);
-          }, warnAt);
-        } else {
-          // Already in warning window
-          setShowWarning(true);
-          const warnRemaining = Math.max(0, Math.floor(remaining / 1000));
-          setCountdown(warnRemaining);
-          countdownRef.current = setInterval(() => {
-            setCountdown(prev => {
-              if (prev <= 1) { clearInterval(countdownRef.current); return 0; }
-              return prev - 1;
-            });
-          }, 1000);
+        try {
+          setUser(JSON.parse(storedUser));
+          lastActivityRef.current = parseInt(lastActivity, 10) || now;
+        } catch {
+          localStorage.removeItem('user');
         }
-
-        idleTimer.current = setTimeout(logout, remaining);
       }
     }
     setLoading(false);
-  }, [logout]);
+  }, []);
 
-  // ── attach activity listeners ─────────────────────────────────────────────
+  // ── heartbeat ticker & background tab recovery (runs every 1 second) ──────
   useEffect(() => {
     if (!user) return;
-    const events = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll', 'click'];
-    events.forEach(e => window.addEventListener(e, resetTimer, { passive: true }));
-    resetTimer();
-    return () => {
-      events.forEach(e => window.removeEventListener(e, resetTimer));
-      clearTimeout(idleTimer.current);
-      clearTimeout(warnTimer.current);
-      clearInterval(countdownRef.current);
+
+    const interval = setInterval(() => {
+      const storedLast = parseInt(localStorage.getItem('lastActivity') || '0', 10);
+      if (!storedLast) return;
+
+      const now = Date.now();
+      const elapsed = now - storedLast;
+      const remainingMs = SESSION_TIMEOUT_MS - elapsed;
+
+      if (remainingMs <= 0) {
+        // Session timed out!
+        logout();
+      } else if (remainingMs <= WARNING_BEFORE_MS) {
+        // Warning window
+        setShowWarning(true);
+        setCountdown(Math.max(1, Math.ceil(remainingMs / 1000)));
+      } else {
+        if (showWarningRef.current) {
+          setShowWarning(false);
+        }
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [user, logout]);
+
+  // ── visibility change & window focus (instant check when user returns) ────
+  useEffect(() => {
+    if (!user) return;
+
+    const handleVisibilityOrFocus = () => {
+      const storedLast = parseInt(localStorage.getItem('lastActivity') || '0', 10);
+      if (!storedLast) return;
+
+      const now = Date.now();
+      const elapsed = now - storedLast;
+      if (elapsed >= SESSION_TIMEOUT_MS) {
+        logout();
+      }
     };
-  }, [user, resetTimer]);
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [user, logout]);
+
+  // ── attach activity listeners to reset idle timer ─────────────────────────
+  useEffect(() => {
+    if (!user) return;
+
+    const events = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll', 'click'];
+    events.forEach(e => window.addEventListener(e, recordActivity, { passive: true }));
+
+    // Listen for auth expired (e.g. from 401 response in api.js)
+    const handleAuthExpired = () => logout();
+    window.addEventListener('auth:expired', handleAuthExpired);
+
+    // Multi-tab sync: if logged out in another tab, logout here too
+    const handleStorageChange = (e) => {
+      if (e.key === 'user' && !e.newValue) {
+        logout();
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      events.forEach(e => window.removeEventListener(e, recordActivity));
+      window.removeEventListener('auth:expired', handleAuthExpired);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [user, recordActivity, logout]);
 
   // ── login ─────────────────────────────────────────────────────────────────
   const login = (userData, token) => {
     const u = { ...userData, avatar: userData.avatar ?? null };
+    const now = Date.now();
+    lastActivityRef.current = now;
     setUser(u);
     localStorage.setItem('user', JSON.stringify(u));
-    localStorage.setItem('lastActivity', Date.now().toString());
+    localStorage.setItem('lastActivity', now.toString());
     if (token) localStorage.setItem('token', token);
   };
 
@@ -170,7 +213,7 @@ function SessionWarning({ countdown, onContinue, onLogout }) {
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 99999,
       background: 'linear-gradient(135deg, #1E3A8A 0%, #1d4ed8 100%)',
       color: 'white',
-      padding: '12px 24px',
+      padding: '14px 24px',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       gap: 16,
       boxShadow: '0 4px 24px rgba(30,58,138,0.35)',
@@ -183,36 +226,36 @@ function SessionWarning({ countdown, onContinue, onLogout }) {
         }
         .session-warn-countdown {
           display: inline-flex; align-items: center; justify-content: center;
-          width: 32px; height: 32px; border-radius: 50%;
-          background: rgba(255,255,255,0.15);
+          width: 34px; height: 34px; border-radius: 50%;
+          background: rgba(255,255,255,0.18);
           font-size: 0.95rem; font-weight: 800;
-          border: 2px solid rgba(255,255,255,0.4);
+          border: 2px solid rgba(255,255,255,0.45);
           flex-shrink: 0;
           color: ${countdown <= 10 ? '#FCA5A5' : 'white'};
         }
       `}</style>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <span className="session-warn-countdown">{countdown}</span>
         <div>
-          <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
             Your session is about to expire
           </div>
-          <div style={{ fontSize: '0.78rem', opacity: 0.8, marginTop: 2 }}>
+          <div style={{ fontSize: '0.8rem', opacity: 0.85, marginTop: 2 }}>
             You'll be logged out in {countdown} second{countdown !== 1 ? 's' : ''} due to inactivity.
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+      <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
         <button
           onClick={onLogout}
           style={{
-            padding: '7px 16px', borderRadius: 8,
+            padding: '8px 16px', borderRadius: 8,
             background: 'rgba(255,255,255,0.12)',
-            border: '1px solid rgba(255,255,255,0.25)',
+            border: '1px solid rgba(255,255,255,0.3)',
             color: 'white', cursor: 'pointer',
-            fontSize: '0.82rem', fontWeight: 600,
+            fontSize: '0.84rem', fontWeight: 600,
           }}
         >
           Logout now
@@ -220,11 +263,11 @@ function SessionWarning({ countdown, onContinue, onLogout }) {
         <button
           onClick={onContinue}
           style={{
-            padding: '7px 18px', borderRadius: 8,
+            padding: '8px 20px', borderRadius: 8,
             background: 'white', border: 'none',
             color: '#1E3A8A', cursor: 'pointer',
-            fontSize: '0.82rem', fontWeight: 700,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            fontSize: '0.84rem', fontWeight: 700,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
           }}
         >
           Stay logged in

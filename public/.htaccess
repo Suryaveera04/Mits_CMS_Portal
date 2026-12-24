@@ -1,0 +1,27 @@
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /mits-cms/
+
+  # Let backend API endpoints handle their own requests
+  RewriteRule ^backend(/|$) - [L]
+
+  # If the requested resource is an existing file or directory, serve it
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Otherwise, route all requests to index.html for React Router SPA
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Prevent aggressive browser caching of index.html
+<Files "index.html">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </IfModule>
+</Files>
+

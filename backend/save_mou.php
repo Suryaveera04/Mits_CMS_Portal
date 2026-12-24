@@ -78,17 +78,45 @@ try {
     }
 
     // ── Signing Images ────────────────────────────────────────────────────────
-    if (isset($data['signingImages'])) {
-        $pdo->prepare("DELETE FROM mou_images WHERE mou_id = ?")->execute([$mouDbId]);
-        $iStmt = $pdo->prepare("INSERT INTO mou_images (mou_id, image_data, mime_type) VALUES (?,?,?)");
+    if (array_key_exists('signingImages', $data) && is_array($data['signingImages'])) {
+        $keptIds   = [];
+        $newImages = [];
+
         foreach ($data['signingImages'] as $img) {
-            $url = $img['url'] ?? $img;
-            if (empty($url) || !str_contains($url, ',')) continue;
-            [$meta, $b64] = explode(',', $url, 2);
-            preg_match('/data:([^;]+);base64/', $meta, $m);
-            $mime   = $m[1] ?? 'image/jpeg';
-            $binary = base64_decode($b64);
-            if ($binary) $iStmt->execute([$mouDbId, $binary, $mime]);
+            $url   = is_array($img) ? ($img['url'] ?? '') : (is_string($img) ? $img : '');
+            $imgId = is_array($img) ? ($img['id'] ?? '') : '';
+
+            if (is_string($url) && str_starts_with($url, 'data:image')) {
+                $newImages[] = $url;
+            } elseif (!empty($url)) {
+                $dbId = 0;
+                if (preg_match('/[&?]id=(\d+)/', $url, $m)) {
+                    $dbId = (int)$m[1];
+                } elseif (is_numeric($imgId)) {
+                    $dbId = (int)$imgId;
+                }
+                if ($dbId > 0) $keptIds[] = $dbId;
+            }
+        }
+
+        if (!empty($keptIds)) {
+            $inClause = implode(',', array_fill(0, count($keptIds), '?'));
+            $pdo->prepare("DELETE FROM mou_images WHERE mou_id = ? AND id NOT IN ($inClause)")
+                ->execute([$mouDbId, ...$keptIds]);
+        } elseif (count($newImages) > 0 || count($data['signingImages']) === 0) {
+            $pdo->prepare("DELETE FROM mou_images WHERE mou_id = ?")->execute([$mouDbId]);
+        }
+
+        if (!empty($newImages)) {
+            $iStmt = $pdo->prepare("INSERT INTO mou_images (mou_id, image_data, mime_type) VALUES (?,?,?)");
+            foreach ($newImages as $url) {
+                if (!str_contains($url, ',')) continue;
+                [$meta, $b64] = explode(',', $url, 2);
+                preg_match('/data:([^;]+);base64/', $meta, $m);
+                $mime   = $m[1] ?? 'image/jpeg';
+                $binary = base64_decode($b64);
+                if ($binary) $iStmt->execute([$mouDbId, $binary, $mime]);
+            }
         }
     }
 

@@ -165,7 +165,7 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
   const [form, setForm] = useState(() => ({
     eventId: generateEventId(),
     title: '',
-    department: user?.department || 'Computer Science',
+    department: user?.role === 'ADMIN' ? (initial?.department || 'CSE') : (user?.department || 'MCA'),
     collaborationDept: '',
     eventType: '',
     description: '',
@@ -310,7 +310,12 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
       return;
     }
     setErrors([]);
-    onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) });
+    onSave({
+      ...form,
+      status: 'Draft',
+      department: user?.role === 'ADMIN' ? (form.department || 'CSE') : (user?.department || form.department),
+      submittedBy: (user?._id || user?.id)
+    });
   };
 
   const handleSubmit = () => {
@@ -322,7 +327,12 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
       return;
     }
     setErrors([]);
-    onSave({ ...form, status: 'Approved', submittedBy: (user?._id || user?.id) });
+    onSave({
+      ...form,
+      status: 'Approved',
+      department: user?.role === 'ADMIN' ? (form.department || 'CSE') : (user?.department || form.department),
+      submittedBy: (user?._id || user?.id)
+    });
   };
 
   return (
@@ -346,7 +356,12 @@ export default function EventReportForm({ initial, onSave, onClose, saving, onPr
             <Input value={form.title} onChange={e => setField('title', e.target.value.toUpperCase())} placeholder="EVENT TITLE IN UPPERCASE" />
           </FormField>
           <FormField label="Department *">
-            <select className={styles.selectInput} value={form.department} onChange={e => setField('department', e.target.value)}>
+            <select
+              className={styles.selectInput}
+              value={user?.role !== 'ADMIN' ? (user?.department || form.department) : form.department}
+              onChange={e => setField('department', e.target.value)}
+              disabled={user?.role !== 'ADMIN'}
+            >
               <option value="">Select Department</option>
               {DEPARTMENTS.map(d => <option key={d.code} value={d.code}>{d.name}</option>)}
             </select>

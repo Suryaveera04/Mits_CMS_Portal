@@ -2,18 +2,20 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
-import { Eye, EyeOff, LogIn, Users, Shield, GraduationCap, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, LogIn, Users, Shield, AlertCircle } from 'lucide-react';
 import styles from './Login.module.css';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  // Form states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [selectedRole, setSelectedRole] = useState(null);
+  const [selectedRole, setSelectedRole] = useState('hod');
 
   const selectRole = (role) => {
     setSelectedRole(role);
@@ -25,26 +27,31 @@ export default function Login() {
   const useMockLogin = import.meta.env.VITE_ENABLE_MOCK_LOGIN === 'true';
 
   const mockUsers = [
-    { id: '1', name: 'Surya', email: 'surya@mits.edu', password: 'Surya@123', role: 'FACULTY', department: 'AIML', designation: 'Assistant Professor', avatar: null },
-    { id: '2', name: 'Raghu', email: 'raghu@mits.edu', password: 'Surya@123', role: 'FACULTY', department: 'AIML', designation: 'Assistant Professor', avatar: null },
-    { id: '3', name: 'Padma', email: 'padma@mits.edu', password: 'Surya@123', role: 'HOD', department: 'AIML', designation: 'Professor & HOD', avatar: null },
+    { id: '1', name: 'Padma', email: 'padma@mits.edu', username: 'padma', password: 'Surya@123', role: 'HOD', department: 'AIML', department_id: 1, designation: 'Professor & HOD', avatar: null },
+    { id: '2', name: 'Admin', email: 'admin@mits.edu', username: 'admin', password: 'Surya@123', role: 'ADMIN', department: 'AIML', designation: 'Administrator', avatar: null },
+    { id: '13', name: 'Humanities HoD', email: 'humanitieshod@mits.ac.in', username: 'humanitieshod', password: 'Surya@123', role: 'HOD', department: 'BSH', department_id: 13, designation: 'Humanities HoD', avatar: null },
+    { id: '14', name: 'HoD-Physics Department', email: 'physicshod@mits.ac.in', username: 'physicshod', password: 'Surya@123', role: 'HOD', department: 'Physics', department_id: 14, designation: 'HoD-Physics Department', avatar: null },
+    { id: '15', name: 'HoD-Mathematics Department', email: 'mathshod@mits.ac.in', username: 'mathshod', password: 'Surya@123', role: 'HOD', department: 'Mathematics', department_id: 15, designation: 'HoD-Mathematics Department', avatar: null },
+    { id: '16', name: 'HoD-Chemistry Department', email: 'chemistryhod@mits.ac.in', username: 'chemistryhod', password: 'Surya@123', role: 'HOD', department: 'Chemistry', department_id: 16, designation: 'HoD-Chemistry Department', avatar: null },
+    { id: '6', name: 'HoD-Computer Science & Technology', email: 'csthod@mits.ac.in', username: 'csthod', password: 'Surya@123', role: 'HOD', department: 'CST', department_id: 6, designation: 'HoD-Computer Science & Technology', avatar: null },
   ];
 
   const localMockLogin = (loginEmail, loginPassword) => {
-    const found = mockUsers.find(u => u.email.toLowerCase() === String(loginEmail).toLowerCase().trim());
+    const q = String(loginEmail).toLowerCase().trim();
+    const found = mockUsers.find(u => u.email.toLowerCase() === q || (u.username && u.username.toLowerCase() === q));
     if (!found || found.password !== loginPassword) {
-      throw new Error('Invalid email or password (mock)');
+      throw new Error('Invalid email/username or password (mock)');
     }
-    const { id, name, role, department, designation, avatar, email } = found;
-    return { id, name, email, role, department, designation, avatar };
+    const { id, name, role, department, department_id, designation, avatar, email } = found;
+    return { id, name, email, role, department, department_id, designation, avatar };
   };
 
+  // ── Static Password Login ─────────────────────────────────────────────────
   const handleApiLogin = async (loginEmail, loginPassword) => {
     setError('');
     setLoading(true);
     try {
-      const role = selectedRole || 'faculty';
-
+      const role = selectedRole || 'hod';
       const apiBase = import.meta.env.VITE_API_BASE_URL || '/backend';
       const res = await fetch(`${apiBase}/login.php`, {
         method: 'POST',
@@ -63,18 +70,16 @@ export default function Login() {
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Login failed');
       }
-      
-      // Ensure role is uppercase to match app expectations
+
       const userData = {
         ...data.user,
         role: role.toUpperCase(),
-        name: data.user.faculty_name || data.user.username || 'User'
+        name: data.user.faculty_name || data.user.username || 'User',
       };
-      
+
       login(userData, data.token);
       navigate('/dashboard');
     } catch (err) {
-      // Only fall back to mocked users for explicit local development testing.
       if (useMockLogin) {
         try {
           const data = localMockLogin(loginEmail, loginPassword);
@@ -88,7 +93,7 @@ export default function Login() {
         }
       }
 
-      setError(err.message || 'Backend login failed. Please verify the API URL and database connection.');
+      setError(err.message || 'Backend login failed. Please verify API URL and database connection.');
       setLoading(false);
     }
   };
@@ -121,23 +126,9 @@ export default function Login() {
           <div className={styles.roleSection}>
             <h2 className={styles.sectionTitle}>Select Login Type</h2>
             <p className={styles.sectionDesc}>Choose your role to access the portal</p>
-            
-            <div className={styles.roleButtons}>
-              <button 
-                className={`${styles.roleBtn} ${selectedRole === 'faculty' ? styles.roleBtnActive : ''}`}
-                onClick={() => selectRole('faculty')}
-                disabled={loading}
-              >
-                <div className={styles.roleIcon}>
-                  <GraduationCap size={24} />
-                </div>
-                <div className={styles.roleInfo}>
-                  <div className={styles.roleName}>Faculty Login</div>
-                  <div className={styles.roleDesc}>Access your profile and submissions</div>
-                </div>
-              </button>
 
-              <button 
+            <div className={styles.roleButtons}>
+              <button
                 className={`${styles.roleBtn} ${selectedRole === 'hod' ? styles.roleBtnActive : ''}`}
                 onClick={() => selectRole('hod')}
                 disabled={loading}
@@ -151,7 +142,7 @@ export default function Login() {
                 </div>
               </button>
 
-              <button 
+              <button
                 className={`${styles.roleBtn} ${selectedRole === 'admin' ? styles.roleBtnActive : ''}`}
                 onClick={() => selectRole('admin')}
                 disabled={loading}
@@ -170,19 +161,22 @@ export default function Login() {
           {/* RIGHT: Login Form */}
           <div className={styles.formSection}>
             <div className={styles.formBox}>
-              <h2 className={styles.formTitle}>Sign In</h2>
-              <p className={styles.formSubtitle}>Enter your credentials to continue</p>
+              <h2 className={styles.formTitle}>
+                {selectedRole ? `${selectedRole.toUpperCase()} Sign In` : 'Sign In'}
+              </h2>
+              <p className={styles.formSubtitle}>Enter your credentials to access your account</p>
 
+              {/* Email & Password Form */}
               <form onSubmit={handleSubmit} className={styles.form}>
                 <div className={styles.field}>
-                  <label className={styles.label}>Email Address</label>
+                  <label className={styles.label}>Email Address / Username</label>
                   <input
-                    type="email"
+                    type="text"
                     className={styles.input}
-                    placeholder="you@mits.edu"
+                    placeholder="you@mits.edu or username"
                     value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    autoComplete="email"
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="username"
                   />
                 </div>
 
@@ -194,10 +188,15 @@ export default function Login() {
                       className={styles.input}
                       placeholder="Enter password"
                       value={password}
-                      onChange={e => setPassword(e.target.value)}
+                      onChange={(e) => setPassword(e.target.value)}
                       autoComplete="current-password"
                     />
-                    <button type="button" className={styles.eyeBtn} onClick={() => setShowPass(s => !s)}>
+                    <button
+                      type="button"
+                      className={styles.eyeBtn}
+                      onClick={() => setShowPass((s) => !s)}
+                      aria-label="Toggle password visibility"
+                    >
                       {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
@@ -205,7 +204,8 @@ export default function Login() {
 
                 {error && (
                   <div className={styles.errorMsg}>
-                    <AlertCircle size={14} />{error}
+                    <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                    <span>{error}</span>
                   </div>
                 )}
 
@@ -214,8 +214,6 @@ export default function Login() {
                   {loading ? 'Signing in...' : 'Sign In'}
                 </button>
               </form>
-
-
             </div>
           </div>
         </div>

@@ -55,8 +55,9 @@ try {
         $mou['studentsBenefited'] = $mou['students_benefited'];
         $mou['internshipsProvided'] = $mou['internships_provided'];
         $mou['jointEvents']       = $mou['joint_events'];
-        $mou['approvalStatus']    = $mou['approval_status'];
-        $mou['status']             = $mou['approval_status']; // alias for frontend status checks
+        $mou['approvalStatus']    = !empty($mou['approval_status']) ? $mou['approval_status'] : (!empty($mou['status']) ? $mou['status'] : 'Active');
+        $mou['status']            = !empty($mou['status']) ? $mou['status'] : $mou['approvalStatus'];
+        $mou['date']              = $mou['start_date'] ?? substr($mou['created_at'] ?? '', 0, 10);
         $mou['submittedByName']   = $mou['submitted_by_name'];
     }
 

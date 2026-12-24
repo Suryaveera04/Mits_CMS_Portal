@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext';
 import { Card, PageHeader, Badge, Button, FormField, Input, SlidePanel, Modal } from '../../components/common/UI';
 import ImageUploader from '../../components/common/ImageUploader';
 import { Plus, Search, Pencil, Trash2, Calendar, ExternalLink, Play, X } from 'lucide-react';
+import { matchDepartment } from '../../constants/departments';
 import styles from './Trending.module.css';
 
 const emptyTrending = { title: '', reelUrl: '', date: '', coverImage: null, department: '' };
@@ -127,8 +128,8 @@ export default function Trending() {
   const canEdit = user?.role === 'HOD' || user?.role === 'ADMIN';
 
   const filtered = trending.filter(t =>
-    (!search || t.title.toLowerCase().includes(search.toLowerCase())) &&
-    (user?.role === 'ADMIN' || t.department === user?.department)
+    (!search || t.title?.toLowerCase().includes(search.toLowerCase())) &&
+    (user?.role === 'ADMIN' || matchDepartment(t.department, user?.department) || (t.department_id && user?.department_id && Number(t.department_id) === Number(user?.department_id)))
   );
 
   const handleSave = (data) => {

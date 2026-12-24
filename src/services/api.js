@@ -10,7 +10,11 @@ const fetch = async (url, options = {}) => {
     const sep = url.includes('?') ? '&' : '?';
     url = `${url}${sep}token=${token}`;
   }
-  return originalFetch(url, { ...options, headers });
+  const response = await originalFetch(url, { ...options, headers });
+  if (response.status === 401 && typeof url === 'string' && !url.includes('login.php')) {
+    window.dispatchEvent(new CustomEvent('auth:expired'));
+  }
+  return response;
 };
 
 export const loginUser = async (username, password, role) => {
@@ -21,10 +25,37 @@ export const loginUser = async (username, password, role) => {
       body: JSON.stringify({ username, password, role })
     });
     return await response.json();
-  } catch (error) {
+  } catch {
     return { success: false, message: 'Connection error' };
   }
 };
+
+export const microsoftLoginUser = async (msData) => {
+  try {
+    const response = await fetch(`${API_URL}/microsoft_login.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(msData)
+    });
+    return await response.json();
+  } catch {
+    return { success: false, message: 'Connection error to backend' };
+  }
+};
+
+export const linkMicrosoftAccount = async (linkData) => {
+  try {
+    const response = await fetch(`${API_URL}/link_microsoft.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(linkData)
+    });
+    return await response.json();
+  } catch {
+    return { success: false, message: 'Connection error to backend' };
+  }
+};
+
 
 export const facultyAPI = {
   getAll: async () => {
@@ -77,10 +108,15 @@ export const profileAPI = {
 
 export const submissionsAPI = {
   getAll: async () => {
-    const response = await fetch(`${API_URL}/get_submissions.php`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.message);
-    return data.submissions;
+    try {
+      const response = await fetch(`${API_URL}/get_submissions.php`);
+      const data = await response.json();
+      if (!data.success) {
+        console.warn('get_submissions error:', data.message);
+        return [];
+      }
+      return data.submissions || [];
+    } catch { return []; }
   },
   create: async (data) => {
     const { updatedProfile, pendingBasicInfo, ...rest } = data;
@@ -123,13 +159,18 @@ async function deleteContent(id, type) {
 
 export const eventsAPI = {
   getAll: async (dept, status) => {
-    const params = new URLSearchParams();
-    if (dept)   params.append('department', dept);
-    if (status) params.append('status', status);
-    const response = await fetch(`${API_URL}/get_events.php?${params}`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.message);
-    return data.events;
+    try {
+      const params = new URLSearchParams();
+      if (dept)   params.append('department', dept);
+      if (status) params.append('status', status);
+      const response = await fetch(`${API_URL}/get_events.php?${params}`);
+      const data = await response.json();
+      if (!data.success) {
+        console.warn('get_events error:', data.message);
+        return [];
+      }
+      return data.events || [];
+    } catch { return []; }
   },
   create: async (data) => {
     const response = await fetch(`${API_URL}/save_event.php`, {
@@ -156,13 +197,18 @@ export const eventsAPI = {
 
 export const mousAPI = {
   getAll: async (dept, status) => {
-    const params = new URLSearchParams();
-    if (dept)   params.append('department', dept);
-    if (status) params.append('approvalStatus', status);
-    const response = await fetch(`${API_URL}/get_mous.php?${params}`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.message);
-    return data.mous;
+    try {
+      const params = new URLSearchParams();
+      if (dept)   params.append('department', dept);
+      if (status) params.append('approvalStatus', status);
+      const response = await fetch(`${API_URL}/get_mous.php?${params}`);
+      const data = await response.json();
+      if (!data.success) {
+        console.warn('get_mous error:', data.message);
+        return [];
+      }
+      return data.mous || [];
+    } catch { return []; }
   },
   create: async (data) => {
     const response = await fetch(`${API_URL}/save_mou.php`, {
@@ -189,13 +235,18 @@ export const mousAPI = {
 
 export const newsAPI = {
   getAll: async (dept, status) => {
-    const params = new URLSearchParams();
-    if (dept)   params.append('department', dept);
-    if (status) params.append('status', status);
-    const response = await fetch(`${API_URL}/get_news.php?${params}`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.message);
-    return data.news;
+    try {
+      const params = new URLSearchParams();
+      if (dept)   params.append('department', dept);
+      if (status) params.append('status', status);
+      const response = await fetch(`${API_URL}/get_news.php?${params}`);
+      const data = await response.json();
+      if (!data.success) {
+        console.warn('get_news error:', data.message);
+        return [];
+      }
+      return data.news || [];
+    } catch { return []; }
   },
   create: async (data) => {
     const response = await fetch(`${API_URL}/save_news.php`, {
@@ -222,11 +273,16 @@ export const newsAPI = {
 
 export const trendingAPI = {
   getAll: async (status) => {
-    const params = status ? `?status=${status}` : '';
-    const response = await fetch(`${API_URL}/get_trending.php${params}`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.message);
-    return data.trending;
+    try {
+      const params = status ? `?status=${status}` : '';
+      const response = await fetch(`${API_URL}/get_trending.php${params}`);
+      const data = await response.json();
+      if (!data.success) {
+        console.warn('get_trending error:', data.message);
+        return [];
+      }
+      return data.trending || [];
+    } catch { return []; }
   },
   create: async (data) => {
     const response = await fetch(`${API_URL}/save_trending.php`, {

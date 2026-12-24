@@ -1,5 +1,5 @@
 // src/pages/Admin/PlacementsForm.jsx
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, FormField, Input, Textarea, Select, useToast } from '../../components/common/UI';
 import { useAuth } from '../../context/useAuth';
 import { useData } from '../../context/DataContext';
@@ -31,7 +31,7 @@ function Section({ title, children, expanded, onToggle, sectionNum, isComplete }
 
 export default function PlacementsForm({ initial = {}, onSave, onClose, saving, onPreviewChange }) {
   const { user } = useAuth();
-  const { addPlacement, updatePlacement } = useData();
+  const { departments } = useData();
   const toast = useToast();
   const itemId = initial._id || initial.id;
 
@@ -87,8 +87,17 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
   const isPlacement = subTab === 'Placement' || subTab === 'Internship';
   const isTraining = subTab === 'Training';
 
+  const isInfoComplete = isPlacement
+    ? Boolean(form.studentName && form.rollNumber && form.companyName && form.package && form.role)
+    : Boolean(form.programTitle && form.trainingType && form.conductedBy && form.startDate);
+
+  const canSubmit = isInfoComplete;
+
   function validate() {
     const errs = [];
+    if (user?.role === 'ADMIN' && !form.department) {
+      errs.push('Department is required');
+    }
     if (isPlacement) {
       if (!form.studentName) errs.push('Student Name is required');
       if (!form.rollNumber)  errs.push('Roll Number is required');
@@ -108,7 +117,13 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
   const handleSubmit = async (publish = false) => {
     const errs = validate();
     if (errs.length) { setErrors(errs); return; }
-    const payload = { ...form, subtype: subTab, status: publish ? 'Published' : 'Draft', department: user?.department, submittedBy: (user?._id || user?.id) };
+    const payload = {
+      ...form,
+      subtype: subTab,
+      status: publish ? 'Published' : 'Draft',
+      department: form.department || user?.department,
+      submittedBy: (user?._id || user?.id)
+    };
     if (onSave) onSave(payload);
     clearDraft();
   };
@@ -144,8 +159,20 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
 
       {isPlacement && (
         <>
-          <Section title={`${subTab} Information`} sectionNum="01" expanded={expandedSections.info} onToggle={() => toggleSection('info')} isComplete={canSubmit}>
+          <Section title={`${subTab} Information`} sectionNum="01" expanded={expandedSections.info} onToggle={() => toggleSection('info')} isComplete={isInfoComplete}>
             <div className={styles.fieldGrid}>
+              {user?.role === 'ADMIN' && (
+                <FormField label="Department *">
+                  <Select value={form.department} onChange={e => setField('department', e.target.value)}>
+                    <option value="">Select Department</option>
+                    {departments && departments.length > 0 ? (
+                      departments.map(d => <option key={d.id || d.code} value={d.code}>{d.name || d.code}</option>)
+                    ) : (
+                      ['AIML', 'AI', 'CSE', 'DS', 'CS', 'ECE', 'EEE', 'MECH', 'CIVIL'].map(c => <option key={c} value={c}>{c}</option>)
+                    )}
+                  </Select>
+                </FormField>
+              )}
               <FormField label="Student Name *">
                 <Input value={form.studentName} onChange={e => setField('studentName', e.target.value)} placeholder="Full name" />
               </FormField>
@@ -172,7 +199,7 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
             </div>
           </Section>
 
-          <Section title="Documents" sectionNum="02" expanded={expandedSections.files} onToggle={() => toggleSection('files')} isComplete={!!form.offerLetterUrl}>
+          <Section title="Documents" sectionNum="02" expanded={expandedSections.files} onToggle={() => toggleSection('files')} isComplete={!!form.offerLetterUrl || !!form.studentPhotoUrl}>
             <FormField label="Offer Letter PDF">
               <input type="file" accept="application/pdf" onChange={e => setField('offerLetterUrl', e.target.files[0]?.name || form.offerLetterUrl)} />
               <div className={modernStyles.fileNote}>{form.offerLetterUrl || 'No file selected'}</div>
@@ -187,8 +214,20 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
 
       {isTraining && (
         <>
-          <Section title="Training Program Details" sectionNum="01" expanded={expandedSections.info} onToggle={() => toggleSection('info')} isComplete={canSubmit}>
+          <Section title="Training Program Details" sectionNum="01" expanded={expandedSections.info} onToggle={() => toggleSection('info')} isComplete={isInfoComplete}>
             <div className={styles.fieldGrid}>
+              {user?.role === 'ADMIN' && (
+                <FormField label="Department *">
+                  <Select value={form.department} onChange={e => setField('department', e.target.value)}>
+                    <option value="">Select Department</option>
+                    {departments && departments.length > 0 ? (
+                      departments.map(d => <option key={d.id || d.code} value={d.code}>{d.name || d.code}</option>)
+                    ) : (
+                      ['AIML', 'AI', 'CSE', 'DS', 'CS', 'ECE', 'EEE', 'MECH', 'CIVIL'].map(c => <option key={c} value={c}>{c}</option>)
+                    )}
+                  </Select>
+                </FormField>
+              )}
               <FormField label="Program Title *">
                 <Input value={form.programTitle} onChange={e => setField('programTitle', e.target.value)} placeholder="e.g., AI/ML Bootcamp" />
               </FormField>
@@ -216,7 +255,7 @@ export default function PlacementsForm({ initial = {}, onSave, onClose, saving, 
             </FormField>
           </Section>
 
-          <Section title="Files & Gallery" sectionNum="02" expanded={expandedSections.files} onToggle={() => toggleSection('files')}>
+          <Section title="Files & Gallery" sectionNum="02" expanded={expandedSections.files} onToggle={() => toggleSection('files')} isComplete={!!form.certificateUrl || (Array.isArray(form.galleryImages) && form.galleryImages.length > 0)}>
             <FormField label="Certificate PDF">
               <input type="file" accept="application/pdf" onChange={e => setField('certificateUrl', e.target.files[0]?.name || form.certificateUrl)} />
               <div className={modernStyles.fileNote}>{form.certificateUrl || 'No file selected'}</div>

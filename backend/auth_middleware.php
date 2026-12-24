@@ -107,15 +107,120 @@ function getDepartmentFilterForFetch($pdo, &$where, &$params, $tableAlias = '') 
     $role   = strtoupper($user['role'] ?? '');
 
     if ($user && in_array($role, ['HOD', 'FACULTY'])) {
-        // Logged-in HOD/Faculty: always restrict to their own department only
-        $where[]  = "{$prefix}department_id = ?";
-        $params[] = intval($user['department_id']);
+        $deptId   = intval($user['department_id'] ?? 0);
+        $deptCode = trim($user['department'] ?? '');
+        $deptName = '';
+
+        // Resolve department details from database
+        try {
+            if ($deptId > 0) {
+                $stmt = $pdo->prepare("SELECT id, code, name FROM departments WHERE id = ? LIMIT 1");
+                $stmt->execute([$deptId]);
+                $dRow = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($dRow) {
+                    $deptCode = $dRow['code'];
+                    $deptName = $dRow['name'];
+                }
+            } elseif ($deptCode !== '') {
+                $stmt = $pdo->prepare("SELECT id, code, name FROM departments WHERE code = ? OR name = ? OR LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1");
+                $stmt->execute([$deptCode, $deptCode, $deptCode, $deptCode]);
+                $dRow = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($dRow) {
+                    $deptId   = (int)$dRow['id'];
+                    $deptCode = $dRow['code'];
+                    $deptName = $dRow['name'];
+                }
+            }
+        } catch (\Exception $e) {}
+
+        // Table 't' (trending) ONLY has 'department_id', NO 'department' column!
+        if ($tableAlias === 't') {
+            $userId = intval($user['id'] ?? 0);
+            if ($deptId > 0 && $userId > 0) {
+                $where[]  = "({$prefix}department_id = ? OR ({$prefix}department_id IS NULL AND {$prefix}submitted_by = ?))";
+                $params[] = $deptId;
+                $params[] = $userId;
+            } elseif ($deptId > 0) {
+                $where[]  = "{$prefix}department_id = ?";
+                $params[] = $deptId;
+            }
+            return;
+        }
+
+        // For all other tables: match department_id OR code OR full name OR common aliases
+        $clauses = [];
+        if ($deptId > 0) {
+            $clauses[] = "{$prefix}department_id = ?";
+            $params[]  = $deptId;
+        }
+        if ($deptCode !== '') {
+            $clauses[] = "{$prefix}department = ?";
+            $params[]  = $deptCode;
+            // Also check collaboration_dept if table is events (e)
+            if ($tableAlias === 'e') {
+                $clauses[] = "{$prefix}collaboration_dept = ?";
+                $params[]  = $deptCode;
+            }
+        }
+        if ($deptName !== '' && strcasecmp($deptName, $deptCode) !== 0) {
+            $clauses[] = "{$prefix}department = ?";
+            $params[]  = $deptName;
+            if ($tableAlias === 'e') {
+                $clauses[] = "{$prefix}collaboration_dept = ?";
+                $params[]  = $deptName;
+            }
+        }
+
+        // Common department aliases to match past database records
+        $aliases = [
+            'CSE'   => ['Computer Science', 'Computer Science & Engineering', 'CS & E', 'Computer Science and Engineering'],
+            'CIVIL' => ['Civil', 'Civil Engineering', 'Civil and Environmental Engineering'],
+            'MECH'  => ['Mechanical', 'Mechanical Engineering', 'ME'],
+            'MCA'   => ['Master of Computer Applications', 'Computer Applications', 'MCA Department'],
+            'MBA'   => ['Master of Business Administration', 'Management Studies', 'Management', 'MBA Department'],
+            'ECE'   => ['Electronics & Communication Engineering', 'Electronics and Communication Engineering', 'ECE'],
+            'EEE'   => ['Electrical & Electronics Engineering', 'Electrical and Electronics Engineering', 'EEE'],
+            'AI'    => ['Computer Science & Engineering (AI)', 'Computer Science and Engineering (AI)', 'AI'],
+            'AIML'  => ['Computer Science & Engineering (AIML)', 'Computer Science and Engineering (AIML)', 'AIML'],
+            'DS'    => ['Computer Science & Engineering (Data Science)', 'Computer Science and Engineering (Data Science)', 'Data Science', 'DS'],
+            'CS'    => ['Computer Science & Engineering (Cyber Security)', 'Computer Science and Engineering (Cyber Security)', 'Cyber Security', 'CS'],
+            'BSH'       => ['Basic Sciences & Humanities', 'Basic Sciences and Humanities', 'Basic Science & Humanities', 'BS&H', 'BSH', 'Humanities', 'English', 'Department of Humanities', 'Department of English', 'Humanities HoD'],
+            'CST'       => ['Computer Science & Technology', 'Computer Science and Technology', 'CST', 'HoD-Computer Science & Technology'],
+            'PHYSICS'   => ['Physics', 'Department of Physics', 'HoD-Physics Department', 'PHYSICS'],
+            'MATHS'     => ['Maths', 'Mathematics', 'Department of Mathematics', 'Department of Maths', 'HoD-Mathematics Department', 'MATHS'],
+            'CHEMISTRY' => ['Chemistry', 'Department of Chemistry', 'HoD-Chemistry Department', 'CHEMISTRY'],
+        ];
+        $upperCode = strtoupper($deptCode);
+        if (isset($aliases[$upperCode])) {
+            foreach ($aliases[$upperCode] as $al) {
+                if (strcasecmp($al, $deptName) !== 0 && strcasecmp($al, $deptCode) !== 0) {
+                    $clauses[] = "{$prefix}department = ?";
+                    $params[]  = $al;
+                    if ($tableAlias === 'e') {
+                        $clauses[] = "{$prefix}collaboration_dept = ?";
+                        $params[]  = $al;
+                    }
+                }
+            }
+        }
+
+        if (!empty($clauses)) {
+            $where[] = '(' . implode(' OR ', $clauses) . ')';
+        }
     } elseif ($user && $role === 'ADMIN') {
         // Admin: optionally filter by ?department= query param
-        $dept = $_GET['department'] ?? null;
-        if ($dept) {
-            $where[]  = "{$prefix}department_id = (SELECT id FROM departments WHERE code = ? LIMIT 1)";
-            $params[] = $dept;
+        $dept = trim($_GET['department'] ?? '');
+        if ($dept !== '') {
+            if ($tableAlias === 't') {
+                $where[]  = "{$prefix}department_id = (SELECT id FROM departments WHERE code = ? OR name = ? LIMIT 1)";
+                $params[] = $dept;
+                $params[] = $dept;
+            } else {
+                $where[]  = "({$prefix}department_id = (SELECT id FROM departments WHERE code = ? OR name = ? LIMIT 1) OR {$prefix}department = ?)";
+                $params[] = $dept;
+                $params[] = $dept;
+                $params[] = $dept;
+            }
         }
     }
     // No token (public visitor): no department filter applied — all content visible
@@ -134,23 +239,44 @@ function getDepartmentFilterForFetch($pdo, &$where, &$params, $tableAlias = '') 
 function enforceDepartmentOwnershipOnSave($pdo, &$department, &$department_id, &$submitted_by) {
     $user = requireAuth();
 
-    // Validate user has department_id
-    if (empty($user['department_id']) || !is_numeric($user['department_id'])) {
-        header('HTTP/1.0 403 Forbidden');
-        echo json_encode(['success' => false, 'message' => 'User account not properly configured with department. Contact administrator.']);
-        exit;
-    }
-
     if (in_array(strtoupper($user['role'] ?? ''), ['HOD', 'FACULTY'])) {
-        // FORCE user's own department - CANNOT be overridden by frontend
-        $department = $user['department'] ?? 'UNKNOWN';
-        $department_id = intval($user['department_id']);
+        $department = trim($user['department'] ?? '');
+        $department_id = intval($user['department_id'] ?? 0);
         $submitted_by = intval($user['id']);
 
-        // CRITICAL VALIDATION: Ensure department_id is valid
-        if ($department_id <= 0) {
-            header('HTTP/1.0 500 Internal Server Error');
-            echo json_encode(['success' => false, 'message' => 'Invalid department context in user session']);
+        // Auto-resolve department_id if missing or 0
+        if ($department_id <= 0 && !empty($department)) {
+            $stmt = $pdo->prepare("SELECT id, code FROM departments WHERE code = ? OR name = ? OR LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1");
+            $stmt->execute([$department, $department, $department, $department]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $department_id = intval($row['id']);
+                $department = $row['code'];
+            } else {
+                $upper = strtoupper($department);
+                try {
+                    $ins = $pdo->prepare("INSERT INTO departments (code, name) VALUES (?, ?)");
+                    $ins->execute([$upper, $upper]);
+                    $department_id = intval($pdo->lastInsertId());
+                    $department = $upper;
+                } catch (\Exception $e) {}
+            }
+        }
+
+        // Auto-resolve department code if missing
+        if (empty($department) && $department_id > 0) {
+            $stmt = $pdo->prepare("SELECT code FROM departments WHERE id = ? LIMIT 1");
+            $stmt->execute([$department_id]);
+            $foundCode = $stmt->fetchColumn();
+            if ($foundCode) {
+                $department = $foundCode;
+            }
+        }
+
+        // Validate user has valid department
+        if ($department_id <= 0 || empty($department)) {
+            header('HTTP/1.0 403 Forbidden');
+            echo json_encode(['success' => false, 'message' => 'User account not properly configured with department. Contact administrator.']);
             exit;
         }
     } else {
@@ -161,24 +287,33 @@ function enforceDepartmentOwnershipOnSave($pdo, &$department, &$department_id, &
             exit;
         }
 
-        $stmt = $pdo->prepare("SELECT id FROM departments WHERE code = ? OR name = ? LIMIT 1");
+        $stmt = $pdo->prepare("SELECT id, code FROM departments WHERE code = ? OR name = ? LIMIT 1");
         $stmt->execute([$department, $department]);
-        $result = $stmt->fetchColumn();
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$result) {
-            // Last resort: try partial match on name
-            $stmt = $pdo->prepare("SELECT id FROM departments WHERE name LIKE ? LIMIT 1");
+            $stmt = $pdo->prepare("SELECT id, code FROM departments WHERE name LIKE ? LIMIT 1");
             $stmt->execute(['%' . $department . '%']);
-            $result = $stmt->fetchColumn();
+            $result = $stmt->fetch(PDO::FETCH_ASSOC);
         }
 
         if (!$result) {
-            header('HTTP/1.0 400 Bad Request');
-            echo json_encode(['success' => false, 'message' => "Invalid department: '$department'. Use a valid department code."]);
-            exit;
+            $upper = strtoupper($department);
+            try {
+                $ins = $pdo->prepare("INSERT INTO departments (code, name) VALUES (?, ?)");
+                $ins->execute([$upper, $upper]);
+                $department_id = intval($pdo->lastInsertId());
+                $department = $upper;
+            } catch (\Exception $e) {
+                header('HTTP/1.0 400 Bad Request');
+                echo json_encode(['success' => false, 'message' => "Invalid department: '$department'."]);
+                exit;
+            }
+        } else {
+            $department_id = intval($result['id']);
+            $department = $result['code'];
         }
 
-        $department_id = intval($result);
         $submitted_by = intval($user['id']);
     }
 

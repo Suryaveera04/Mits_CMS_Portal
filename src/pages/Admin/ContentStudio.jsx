@@ -1,5 +1,5 @@
 // src/pages/Admin/ContentStudio.jsx
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
 import { useData } from '../../context/DataContext';
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import styles from './ContentStudio.module.css';
 import SubjectsCurriculum from './SubjectsCurriculum';
+import { matchDepartment } from '../../constants/departments';
 
 const TABS = ['Events', 'MoUs', 'News', 'Trending', 'Achievements', 'Patents', 'Publications', 'Placements', 'Projects', 'Subjects'];
 
@@ -450,7 +451,18 @@ function DeleteConfirm({ item, onConfirm, onCancel }) {
 /* ── Content Card ── */
 function ContentCard({ item, onEdit, onDelete, onView, tabMeta }) {
   const isTrending  = item.type === 'Trending';
-  const isPublished = item.status === 'Published' || item.status === 'Approved';
+  const statusStr   = (item.status || item.approvalStatus || '').toLowerCase();
+  const isPublished = statusStr === 'published' || statusStr === 'approved' || statusStr === 'active';
+
+  const title = item.title || item.partnerOrg || item.name ||
+    (item.studentName ? `${item.studentName}${item.companyName ? ` (${item.companyName})` : ''}` : '') ||
+    item.programTitle || 'Untitled';
+
+  const date = item.date || item.fromDate || item.from_date || item.startDate || item.start_date ||
+    item.filingDate || item.publishedDate || item.year || '';
+
+  const thumbImg = item.images?.[0]?.url || item.poster || item.coverImage ||
+    item.signingImages?.[0]?.url || item.geoPhotos?.[0]?.url;
 
   return (
     <div className={`${styles.contentCard} ${isPublished ? styles.contentCardPublished : ''}`}>
@@ -458,10 +470,8 @@ function ContentCard({ item, onEdit, onDelete, onView, tabMeta }) {
         className={`${styles.cardThumb} ${isTrending ? styles.cardThumbTrending : ''}`}
         onClick={() => onView(item)}
       >
-        {item.images?.[0]?.url ? (
-          <img src={item.images[0].url} alt="" className={styles.cardThumbImg} />
-        ) : item.coverImage ? (
-          <img src={item.coverImage} alt="" className={styles.cardThumbImg} style={{ objectPosition: 'top' }} />
+        {thumbImg ? (
+          <img src={thumbImg} alt="" className={styles.cardThumbImg} style={{ objectPosition: 'top' }} />
         ) : (
           <div className={styles.cardThumbPlaceholder} style={{ background: tabMeta.bg }}>
             <tabMeta.icon size={32} color={tabMeta.color} style={{ opacity: 0.5 }} />
@@ -475,12 +485,12 @@ function ContentCard({ item, onEdit, onDelete, onView, tabMeta }) {
 
       <div className={styles.cardBody}>
         <div className={styles.cardTopRow}>
-          <StatusPill status={item.status} />
-          {item.date && <span className={styles.cardDate}><Calendar size={11} />{item.date}</span>}
+          <StatusPill status={item.status || item.approvalStatus || 'Published'} />
+          {date && <span className={styles.cardDate}><Calendar size={11} />{date}</span>}
         </div>
-        <h3 className={styles.cardTitle}>{item.title}</h3>
-        {item.organization && (
-          <div className={styles.cardOrg}><Handshake size={11} />{item.organization}{item.duration ? ` · ${item.duration}` : ''}</div>
+        <h3 className={styles.cardTitle}>{title}</h3>
+        {(item.organization || item.partnerOrg) && (
+          <div className={styles.cardOrg}><Handshake size={11} />{item.organization || item.partnerOrg}{item.duration ? ` · ${item.duration}` : ''}</div>
         )}
         {item.reelUrl && (
           <a href={item.reelUrl} target="_blank" rel="noopener noreferrer" className={styles.cardReelLink}>
@@ -525,6 +535,7 @@ export default function ContentStudio() {
     projects, deleteProject,
     subjects, deleteSubject,
     faculty,
+    departments: dbDepts,
   } = useData();
   const navigate = useNavigate();
   const toast = useToast();
@@ -540,59 +551,105 @@ export default function ContentStudio() {
   const isTrendingTab = activeTab === 'Trending';
   const tabMeta       = TAB_META[activeTab] || TAB_META.Events;
 
-  const departments = useMemo(
-    () => ['All', ...new Set(faculty.map(f => f.department).filter(Boolean))],
-    [faculty]
-  );
+  const departments = useMemo(() => {
+    const fromDb = (dbDepts || []).map(d => d.code || d.name).filter(Boolean);
+    const fromFaculty = (faculty || []).map(f => f.department).filter(Boolean);
+    const combined = Array.from(new Set([...fromDb, ...fromFaculty, 'MCA', 'MBA']));
+    return ['All', ...combined.sort()];
+  }, [dbDepts, faculty]);
+
+  const itemMatchesDept = useCallback((item, deptKey = 'department') => {
+    if (isAdmin) return true;
+    const myDept = user?.department;
+    const myDeptId = user?.department_id;
+    if (myDeptId && item.department_id && Number(item.department_id) === Number(myDeptId)) {
+      return true;
+    }
+    if (matchDepartment(item[deptKey], myDept)) return true;
+    if (matchDepartment(item.collaborationDept, myDept)) return true;
+    if (matchDepartment(item.collaboration_dept, myDept)) return true;
+    if (item.department_name && matchDepartment(item.department_name, myDept)) return true;
+    return false;
+  }, [isAdmin, user?.department, user?.department_id]);
 
   const allItems = useMemo(() => {
     switch (activeTab) {
-      case 'Trending':
-        return trending.filter(t => isAdmin || t.department === user?.department);
-      case 'Events': return events.filter(e => e.type === 'Event');
-      case 'MoUs':   return events.filter(e => e.type === 'MoU');
-      case 'News':   return events.filter(e => e.type === 'News');
-      case 'Achievements':
-        return achievements.filter(a => isAdmin || a.department === user?.department);
-      case 'Patents':
-        return patents.filter(p => isAdmin || p.department === user?.department);
-      case 'Publications':
-        return publications.filter(p => isAdmin || p.department === user?.department);
-      case 'Placements':
-        return placements.filter(p => isAdmin || p.department === user?.department);
-      case 'Projects':
-        return projects.filter(p => isAdmin || p.department === user?.department);
-      case 'Subjects':
-        return subjects.filter(s => isAdmin || s.department === user?.department);
-      default:
-        return [];
+      case 'Trending':     return trending.filter(t => itemMatchesDept(t));
+      case 'Events':       return events.filter(e => e.type === 'Event' && itemMatchesDept(e));
+      case 'MoUs':         return events.filter(e => e.type === 'MoU' && itemMatchesDept(e));
+      case 'News':         return events.filter(e => e.type === 'News' && itemMatchesDept(e));
+      case 'Achievements': return achievements.filter(a => itemMatchesDept(a));
+      case 'Patents':      return patents.filter(p => itemMatchesDept(p));
+      case 'Publications': return publications.filter(p => itemMatchesDept(p));
+      case 'Placements':   return placements.filter(p => itemMatchesDept(p));
+      case 'Projects':     return projects.filter(p => itemMatchesDept(p));
+      case 'Subjects':     return subjects.filter(s => itemMatchesDept(s));
+      default:             return [];
     }
-  }, [activeTab, events, trending, achievements, patents, publications, placements, projects, subjects, isAdmin, user?.department]);
+  }, [activeTab, events, trending, achievements, patents, publications, placements, projects, subjects, itemMatchesDept]);
 
-  const items = useMemo(() => allItems.filter(item =>
-    (statusFilter === 'All' || item.status === statusFilter) &&
-    (deptFilter   === 'All' || item.department === deptFilter) &&
-    (!search || item.title?.toLowerCase().includes(search.toLowerCase()) ||
-                item.organization?.toLowerCase().includes(search.toLowerCase()))
-  ), [allItems, statusFilter, deptFilter, search]);
+  const items = useMemo(() => allItems.filter(item => {
+    // Status filter
+    if (statusFilter !== 'All') {
+      const s = (item.status || item.approvalStatus || '').toLowerCase();
+      const target = statusFilter.toLowerCase();
+      if (target === 'published' || target === 'approved') {
+        if (s !== 'published' && s !== 'approved' && s !== 'active') return false;
+      } else if (target === 'draft') {
+        if (s !== 'draft') return false;
+      } else {
+        if (s !== target) return false;
+      }
+    }
 
-  const tabCounts = useMemo(() => {
-    const myDept = user?.department;
-    const filterDept = (arr, deptKey = 'department') =>
-      isAdmin ? arr : arr.filter(i => i[deptKey] === myDept);
-    return {
-      Events:       filterDept(events).filter(e => e.type === 'Event').length,
-      MoUs:         filterDept(events).filter(e => e.type === 'MoU').length,
-      News:         filterDept(events).filter(e => e.type === 'News').length,
-      Trending:     filterDept(trending).length,
-      Achievements: filterDept(achievements).length,
-      Patents:      filterDept(patents).length,
-      Publications: filterDept(publications).length,
-      Placements:   filterDept(placements).length,
-      Projects:     filterDept(projects).length,
-      Subjects:     filterDept(subjects).length,
-    };
-  }, [events, trending, achievements, patents, publications, placements, projects, subjects, isAdmin, user?.department]);
+    // Department filter (admin dropdown)
+    if (deptFilter !== 'All') {
+      const matches = matchDepartment(item.department, deptFilter) ||
+                      matchDepartment(item.collaborationDept, deptFilter) ||
+                      matchDepartment(item.collaboration_dept, deptFilter);
+      if (!matches) return false;
+    }
+
+    // Search filter across all content types
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      const searchFields = [
+        item.title,
+        item.name,
+        item.organization,
+        item.partnerOrg,
+        item.studentName,
+        item.companyName,
+        item.rollNumber,
+        item.code,
+        item.subjectName,
+        item.programTitle,
+        item.shortDescription,
+        item.summary,
+        item.description,
+        item.inventors,
+        item.authors,
+        item.venue
+      ];
+      const found = searchFields.some(f => typeof f === 'string' && f.toLowerCase().includes(q));
+      if (!found) return false;
+    }
+
+    return true;
+  }), [allItems, statusFilter, deptFilter, search]);
+
+  const tabCounts = useMemo(() => ({
+    Events:       events.filter(e => e.type === 'Event' && itemMatchesDept(e)).length,
+    MoUs:         events.filter(e => e.type === 'MoU' && itemMatchesDept(e)).length,
+    News:         events.filter(e => e.type === 'News' && itemMatchesDept(e)).length,
+    Trending:     trending.filter(t => itemMatchesDept(t)).length,
+    Achievements: achievements.filter(a => itemMatchesDept(a)).length,
+    Patents:      patents.filter(p => itemMatchesDept(p)).length,
+    Publications: publications.filter(p => itemMatchesDept(p)).length,
+    Placements:   placements.filter(p => itemMatchesDept(p)).length,
+    Projects:     projects.filter(p => itemMatchesDept(p)).length,
+    Subjects:     subjects.filter(s => itemMatchesDept(s)).length,
+  }), [events, trending, achievements, patents, publications, placements, projects, subjects, itemMatchesDept]);
 
   const handleEdit = (item) => {
     const type = item.type;

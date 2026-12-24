@@ -52,7 +52,7 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
   const [form, setForm] = useState({
     newsId: initial?.newsId || generateNewsId(),
     title: initial?.title || '',
-    department: initial?.department || user?.department || DEPARTMENTS[0]?.code || '',
+    department: user?.role === 'ADMIN' ? (initial?.department || DEPARTMENTS[0]?.code || 'CSE') : (user?.department || 'MCA'),
     category: initial?.category || '',
     date: initial?.date || new Date().toISOString().slice(0, 10),
     summary: initial?.summary || '',
@@ -109,7 +109,12 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
       return;
     }
     setErrors([]);
-    onSave({ ...form, status: 'Draft', submittedBy: (user?._id || user?.id) });
+    onSave({
+      ...form,
+      status: 'Draft',
+      department: user?.role === 'ADMIN' ? (form.department || 'CSE') : (user?.department || form.department),
+      submittedBy: (user?._id || user?.id)
+    });
   };
 
   const handleSubmit = () => {
@@ -120,7 +125,12 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
       return;
     }
     setErrors([]);
-    onSave({ ...form, status: 'Published', submittedBy: (user?._id || user?.id) });
+    onSave({
+      ...form,
+      status: 'Published',
+      department: user?.role === 'ADMIN' ? (form.department || 'CSE') : (user?.department || form.department),
+      submittedBy: (user?._id || user?.id)
+    });
   };
 
   return (
@@ -144,7 +154,12 @@ export default function NewsReportForm({ initial, onSave, onClose, saving, onPre
             <Input value={form.title} onChange={e => setField('title', e.target.value)} placeholder="News title..." />
           </FormField>
           <FormField label="Department">
-            <select className={styles.selectInput} value={form.department} onChange={e => setField('department', e.target.value)}>
+            <select
+              className={styles.selectInput}
+              value={user?.role !== 'ADMIN' ? (user?.department || form.department) : form.department}
+              onChange={e => setField('department', e.target.value)}
+              disabled={user?.role !== 'ADMIN'}
+            >
               <option value="">All Departments</option>
               {DEPARTMENTS.map(d => <option key={d.code} value={d.code}>{d.name}</option>)}
             </select>

@@ -83,18 +83,46 @@ try {
     }
 
     // ── Gallery Images ────────────────────────────────────────────────────────
-    if (isset($data['gallery'])) {
-        $pdo->prepare("DELETE FROM news_images WHERE news_id = ?")->execute([$newsDbId]);
-        $iStmt = $pdo->prepare("INSERT INTO news_images (news_id, image_data, mime_type, sort_order) VALUES (?,?,?,?)");
+    if (array_key_exists('gallery', $data) && is_array($data['gallery'])) {
+        $keptIds   = [];
+        $newImages = [];
+
         foreach ($data['gallery'] as $idx => $img) {
-            $url = $img['url'] ?? $img;
-            $decoded = decodeImage($url);
-            if ($decoded && $decoded['binary']) {
-                $iStmt->bindValue(1, $newsDbId);
-                $iStmt->bindValue(2, $decoded['binary'], PDO::PARAM_LOB);
-                $iStmt->bindValue(3, $decoded['mime']);
-                $iStmt->bindValue(4, $idx);
-                $iStmt->execute();
+            $url   = is_array($img) ? ($img['url'] ?? '') : (is_string($img) ? $img : '');
+            $imgId = is_array($img) ? ($img['id'] ?? '') : '';
+
+            if (is_string($url) && str_starts_with($url, 'data:image')) {
+                $newImages[] = ['url' => $url, 'order' => $idx];
+            } elseif (!empty($url)) {
+                $dbId = 0;
+                if (preg_match('/[&?]id=(\d+)/', $url, $m)) {
+                    $dbId = (int)$m[1];
+                } elseif (is_numeric($imgId)) {
+                    $dbId = (int)$imgId;
+                }
+                if ($dbId > 0) $keptIds[] = $dbId;
+            }
+        }
+
+        if (!empty($keptIds)) {
+            $inClause = implode(',', array_fill(0, count($keptIds), '?'));
+            $pdo->prepare("DELETE FROM news_images WHERE news_id = ? AND id NOT IN ($inClause)")
+                ->execute([$newsDbId, ...$keptIds]);
+        } elseif (count($newImages) > 0 || count($data['gallery']) === 0) {
+            $pdo->prepare("DELETE FROM news_images WHERE news_id = ?")->execute([$newsDbId]);
+        }
+
+        if (!empty($newImages)) {
+            $iStmt = $pdo->prepare("INSERT INTO news_images (news_id, image_data, mime_type, sort_order) VALUES (?,?,?,?)");
+            foreach ($newImages as $item) {
+                $decoded = decodeImage($item['url']);
+                if ($decoded && $decoded['binary']) {
+                    $iStmt->bindValue(1, $newsDbId);
+                    $iStmt->bindValue(2, $decoded['binary'], PDO::PARAM_LOB);
+                    $iStmt->bindValue(3, $decoded['mime']);
+                    $iStmt->bindValue(4, $item['order']);
+                    $iStmt->execute();
+                }
             }
         }
     }

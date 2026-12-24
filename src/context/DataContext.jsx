@@ -8,6 +8,7 @@ import {
   mousAPI, newsAPI, departmentsAPI,
 } from '../services/api';
 import { useAuth } from './useAuth';
+import { matchDepartment } from '../constants/departments';
 
 const DataContext = createContext(null);
 
@@ -127,7 +128,10 @@ export function DataProvider({ children }) {
     async function loadAll() {
       setLoading(true);
       try {
-        const [depts, fac, subs, evs, mousList, newsList, trnd, achs, pats, pubs, plas, projs, subsjs] = await Promise.all([
+        const [
+          deptsRes, facRes, subsRes, evsRes, mousRes, newsRes,
+          trndRes, achsRes, patsRes, pubsRes, plasRes, projsRes, subsjsRes
+        ] = await Promise.allSettled([
           departmentsAPI.getAll(),
           facultyAPI.getAll(),
           submissionsAPI.getAll(),
@@ -142,6 +146,23 @@ export function DataProvider({ children }) {
           projectsAPI.getAll(),
           subjectsAPI.getAll(),
         ]);
+
+        const getVal = (res) => (res.status === 'fulfilled' && Array.isArray(res.value) ? res.value : []);
+
+        const depts    = getVal(deptsRes);
+        const fac      = getVal(facRes);
+        const subs     = getVal(subsRes);
+        const evs      = getVal(evsRes);
+        const mousList = getVal(mousRes);
+        const newsList = getVal(newsRes);
+        const trnd     = getVal(trndRes);
+        const achs     = getVal(achsRes);
+        const pats     = getVal(patsRes);
+        const pubs     = getVal(pubsRes);
+        const plas     = getVal(plasRes);
+        const projs    = getVal(projsRes);
+        const subsjs   = getVal(subsjsRes);
+
         setDepartments(depts);
         setFaculty(fac);
         setSubmissions(subs);
@@ -616,18 +637,21 @@ export function DataProvider({ children }) {
   }, []);
 
   // ── PUBLIC SELECTORS ───────────────────────────────────────────────────────
-  const isPublic = (item) => item.status === 'Approved' || item.status === 'Published';
+  const isPublic = (item) => {
+    const s = String(item?.status || item?.approvalStatus || '').toLowerCase();
+    return s === 'approved' || s === 'published' || s === 'active' || !s;
+  };
 
   const getPublicEvents   = useCallback((dept) =>
-    events.filter((e) => isPublic(e) && (!dept || e.department === dept || !e.department)),
+    events.filter((e) => isPublic(e) && (!dept || matchDepartment(e.department, dept) || matchDepartment(e.collaborationDept, dept))),
   [events]);
 
   const getPublicTrending = useCallback((dept) =>
-    trending.filter((t) => isPublic(t) && (!dept || t.department === dept)),
+    trending.filter((t) => isPublic(t) && (!dept || matchDepartment(t.department, dept))),
   [trending]);
 
   const getPublicFaculty  = useCallback((dept) =>
-    faculty.filter((f) => !dept || f.department === dept),
+    faculty.filter((f) => !dept || matchDepartment(f.department, dept)),
   [faculty]);
 
   const getPublicProfileSections = useCallback(() => profileSections, [profileSections]);
@@ -675,16 +699,12 @@ export function DataProvider({ children }) {
 
   const getSubmissionsByDepartment = useCallback((department) => {
     if (!department) return submissions;
-    return submissions.filter((s) =>
-      s.department?.toLowerCase() === department.toLowerCase()
-    );
+    return submissions.filter((s) => matchDepartment(s.department, department));
   }, [submissions]);
 
   const getFacultyByDepartment = useCallback((department) => {
     if (!department) return faculty;
-    return faculty.filter((f) =>
-      f.department?.toLowerCase() === department.toLowerCase()
-    );
+    return faculty.filter((f) => matchDepartment(f.department, department));
   }, [faculty]);
 
   const getAllSubmissions = useCallback(() => submissions, [submissions]);

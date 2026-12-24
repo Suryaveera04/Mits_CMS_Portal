@@ -385,6 +385,8 @@ public_html/
 ## 11. What Has Been Built (Completed Features)
 
 - [x] JWT-based login with role selector (FACULTY / HOD / ADMIN)
+- [x] Microsoft Entra ID (Azure AD) SSO authentication with auto-role detection & account linking modal
+- [x] Dual login flow (primary Microsoft Sign-In + fallback static username/password login)
 - [x] Role-based route guarding (`GuardedRoute` in `App.jsx`)
 - [x] Sidebar + topbar layout with responsive collapse
 - [x] Faculty Profile Builder (multi-section: education, research, projects, awards, etc.)

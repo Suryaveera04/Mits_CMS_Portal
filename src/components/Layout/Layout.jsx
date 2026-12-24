@@ -23,11 +23,6 @@ const NAV_LINKS = {
     { label: 'My Submissions', icon: Send,          to: '/submissions'  },
   ],
   HOD: [
-    { label: 'Home',           icon: Home,          to: '/dashboard'     },
-    { label: 'My Profile',     icon: User,          to: '/hod-profile'   },
-    { label: 'Edit Profile',   icon: Pencil,        to: '/profile'       },
-    { label: 'Approvals',      icon: CheckSquare,   to: '/approvals'     },
-    { label: 'Faculty List',   icon: Users,         to: '/faculty-list'  },
     { label: 'Content Studio', icon: Briefcase,     to: '/content'       },
     { label: 'New Content',    icon: Plus,          to: '/content/edit'  },
   ],

@@ -14,7 +14,9 @@ define('BASE_URL', $_protocol . '://' . $_host . $_subpath . '/backend');
 */
 
 $allowedOrigins = [
-    'https://your-domain.com',
+    'https://aicampus.mits.ac.in',
+    'https://mits-cms-portal.netlify.app',
+    'https://mits-cms.freedev.app',
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://localhost',
@@ -45,14 +47,19 @@ if (!defined('SKIP_JSON_HEADER')) {
 /*
 |--------------------------------------------------------------------------
 | Database Configuration
-| Fill in your actual credentials — never commit real values
+| Auto-detects environment, supports local overrides, env vars, or defaults
 |--------------------------------------------------------------------------
 */
 
-$host     = 'localhost';
-$dbname   = 'your_database_name';
-$username = 'your_db_username';
-$password = 'your_db_password';
+// Check for local server overrides if present
+if (file_exists(__DIR__ . '/db_config.local.php')) {
+    require_once __DIR__ . '/db_config.local.php';
+}
+
+$host     = getenv('DB_HOST') ?: ($host     ?? 'localhost');
+$dbname   = getenv('DB_NAME') ?: ($dbname   ?? 'mits_cms');
+$username = getenv('DB_USER') ?: ($username ?? 'root');
+$password = getenv('DB_PASS') !== false ? getenv('DB_PASS') : ($password ?? '');
 
 /*
 |--------------------------------------------------------------------------
@@ -71,6 +78,9 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    echo json_encode(['success' => false, 'message' => 'Database connection failed']);
+    echo json_encode([
+        'success' => false,
+        'message' => 'Database connection failed: ' . $e->getMessage()
+    ]);
     exit();
 }
